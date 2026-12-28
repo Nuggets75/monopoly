@@ -41,7 +41,7 @@ const fail = (ip: string) => wrong.set(ip, [...(wrong.get(ip) ?? []).filter((t) 
 const ipOf = (r: IncomingMessage) => String(r.headers['x-real-ip'] ?? r.socket.remoteAddress ?? '');
 
 // ---------------------------------------------------------------- web pages and the admin's API
-const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.map': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png' };
+const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.map': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.mp3': 'audio/mpeg', '.md': 'text/plain; charset=utf-8' };
 const json = (res: ServerResponse, code: number, data: unknown) => { res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }); res.end(JSON.stringify(data)); };
 async function body(req: IncomingMessage): Promise<any> {
   const parts: Buffer[] = [];
@@ -85,7 +85,7 @@ const server = createServer((req, res) => {
   if (own) { const b = store.pieceFile(own[1]); if (!b) { res.writeHead(404).end(); return; } res.writeHead(200, { 'content-type': 'application/octet-stream', 'cache-control': 'private, max-age=31536000' }).end(b); return; }
   let file = join(PUBLIC, normalize(path).replace(/^([/\\]|\.\.)+/, ''));
   try { if (!file.startsWith(PUBLIC) || !statSync(file).isFile()) throw 0; } catch { if (extname(path)) { res.writeHead(404).end(); return; } file = join(PUBLIC, /^\/admin\/?$/.test(path) ? 'admin.html' : 'index.html'); }
-  const hashed = /\.(woff2|bin)$/.test(file), zip = /\.(js|css|svg|html|bin)$/.test(file) && /\bgzip\b/.test(String(req.headers['accept-encoding'])) && existsSync(file + '.gz');
+  const hashed = /\.(woff2|bin|mp3)$/.test(file), zip = /\.(js|css|svg|html|bin)$/.test(file) && /\bgzip\b/.test(String(req.headers['accept-encoding'])) && existsSync(file + '.gz');
   res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'cache-control': hashed ? 'public, max-age=604800' : 'no-cache', 'x-content-type-options': 'nosniff', ...(zip ? { 'content-encoding': 'gzip', vary: 'accept-encoding' } : {}) });
   createReadStream(zip ? file + '.gz' : file).pipe(res);
 });

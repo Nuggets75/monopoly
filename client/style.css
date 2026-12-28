@@ -183,6 +183,7 @@ option{background:#1d110c;color:var(--ivory)}
 .rule :disabled{opacity:1}
 .switch{appearance:none;width:42px!important;height:23px!important;border:1px solid #7a5640;border-radius:12px;background:#130b07;position:relative;cursor:pointer;flex:none;transition:background .15s}.switch:after{content:"";position:absolute;left:2px;top:2px;width:17px;height:17px;border-radius:50%;background:#8a7863;transition:left .15s,background .15s}.switch:checked{background:#5a4320;border-color:var(--brass)}.switch:checked:after{left:21px;background:var(--brass2)}
 .decks{display:flex;flex-wrap:wrap;gap:5px;justify-content:flex-end}.decks .chip{font-size:13px;padding:2px 10px;cursor:pointer}.decks .chip input{display:none}
+.sounds{max-width:1080px}.sounds .what{flex:0 0 230px}.sounds .how{flex:1;max-width:none;flex-wrap:wrap;justify-content:flex-start;gap:6px}.sounds .chip{padding:5px 13px;cursor:pointer}.sounds .chip:hover{color:var(--ivory)}
 .ruleform .foldhead{margin-top:13px;font-size:16px}
 .switches{display:grid;gap:13px}.decknav{display:flex;flex-wrap:wrap;gap:6px}.decknav button{border:1px solid var(--edge);border-radius:3px;padding:4px 12px 5px;background:#20120c}.decknav .script{display:block;font-size:18px;line-height:1.2}.decknav small{color:var(--dim);font-size:12.5px}.decknav button:hover{border-color:#7a5640}.decknav button.on{border-color:var(--brass);background:#4b3224}.decknav button.on .script{color:var(--brass2)}
 .bar{display:flex;gap:7px;flex-wrap:wrap}.bar input{flex:1;min-width:160px}
@@ -257,4 +258,4 @@ textarea{resize:vertical}
 .groups{display:grid;gap:6px}.groups input:not([type=color]){flex:1}.groups small{color:var(--dim)}input[type=color]{width:44px;height:30px;padding:2px;flex:none;background:#130b07;border:1px solid var(--edge);border-radius:3px}
 .savebar{flex:none;display:flex;gap:11px;align-items:center;padding:10px 18px;background:var(--grain);border-top:1px solid #0d0704}.savebar .opt{width:auto;padding:7px 28px}.savebar button:disabled{opacity:.4}.savebar .chip{padding:5px 11px}
 .editor .show{max-width:340px;justify-self:center;width:100%}
-@media (max-width:920px){.admin .top{overflow-x:auto}.cols{grid-template-columns:minmax(0,1fr);height:auto}.editor{border-left:0;border-top:1px solid var(--edge)}.savebar{flex-wrap:wrap}}
+@media (max-width:920px){.sounds .rule{gap:7px}.sounds .rule .what,.sounds .rule .how{flex:1 1 100%;margin:0}.admin .top{overflow-x:auto}.cols{grid-template-columns:minmax(0,1fr);height:auto}.editor{border-left:0;border-top:1px solid var(--edge)}.savebar{flex-wrap:wrap}}

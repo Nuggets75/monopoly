@@ -26,12 +26,12 @@ function Field({ id, r, value, set, base }: { id: string; r: RuleDef; value: any
 
 /** all rules as a form, for the host and for the admin */
 export function RuleForm({ rules, base, set }: { rules: Rules; base: Rules; set?: (k: string, v: number | string | boolean) => void }) {
-  const [all, setAll] = useState(false), groups = [...new Set(Object.values(RULES).map((r) => r.group))];
+  const [all, setAll] = useState(false), list = Object.keys(RULES).filter((k) => RULES[k].group !== 'Sounds'), groups = [...new Set(list.map((k) => RULES[k].group))];
   const field = (k: string) => <Field key={k} id={k} r={RULES[k]} value={rules[k]} base={base[k]} set={set ? (v) => set(k, v) : undefined} />;
   return <div class="ruleform">
     {MAIN.map(field)}
-    <button class="foldhead" aria-expanded={all} onClick={() => setAll(!all)}>Everything else<em>{Object.keys(RULES).length - MAIN.length}</em></button>
-    {all && groups.map((g) => { const l = Object.keys(RULES).filter((k) => RULES[k].group === g && !MAIN.includes(k)); return l.length ? <div key={g}><h4>{g}</h4>{l.map(field)}</div> : null; })}
+    <button class="foldhead" aria-expanded={all} onClick={() => setAll(!all)}>Everything else<em>{list.length - MAIN.length}</em></button>
+    {all && groups.map((g) => { const l = list.filter((k) => RULES[k].group === g && !MAIN.includes(k)); return l.length ? <div key={g}><h4>{g}</h4>{l.map(field)}</div> : null; })}
   </div>;
 }
 

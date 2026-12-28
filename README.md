@@ -49,3 +49,5 @@ where the game was played. The files go to the server's volume, not into this re
   the state at the start of the turn plus the answers since.
 - A card is a list of building blocks (`shared/cards.ts`), described for the admin page in `shared/schema.ts`, carried
   out in `server/fx.ts`.
+
+The sounds are public domain recordings (CC0), see [client/sounds/CREDITS.md](client/sounds/CREDITS.md). Which one is played for what is set in the admin panel under Sounds.

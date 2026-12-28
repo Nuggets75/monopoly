@@ -1,6 +1,7 @@
 import type { Content, Rules } from './types.ts';
 import { GROUPS, SPACES, TRACKS, STOCKS, TABLES } from './board.ts';
 import { DECKS } from './cards.ts';
+import { SOUNDS, soundRule } from './sounds.ts';
 
 export interface RuleDef { def: number | boolean | string; label: string; help?: string; group: string; opts?: string[] }
 
@@ -63,6 +64,7 @@ export const RULES: Record<string, RuleDef> = {
   pool: { group: 'Money', def: 0, label: 'Pool at the start' },
   tradeBuilt: { group: 'Money', def: false, label: 'Properties with houses can be traded' },
   endFirst: { group: 'Money', def: false, label: 'Game ends with the first bankruptcy' },
+  ...Object.fromEntries(Object.entries(SOUNDS).map(([id, s]): [string, RuleDef] => [soundRule(id), { group: 'Sounds', def: Object.keys(s.opts)[0], label: s.label, opts: [...Object.keys(s.opts), 'off'] }])),
 };
 
 export function defaultRules(): Rules {

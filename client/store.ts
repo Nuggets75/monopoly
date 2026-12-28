@@ -4,7 +4,7 @@ import type { C2S, Can, Lobby, LogLine, Look, RoomBrief, S2C, View, Waiting } fr
 import { geometry, type Geo } from './geo.ts';
 import { BUILTIN, type PieceInfo } from '../shared/pieces.ts';
 import { setPieces } from './scene.ts';
-import { sound } from './sound.ts';
+import { setSounds, sound } from './sound.ts';
 
 declare const __BUILD__: string;
 type Of<T extends string> = Extract<Ev, { t: T }>;
@@ -57,7 +57,7 @@ export function connect() {
   ws.onmessage = (e) => { receive(JSON.parse(e.data)); bump(); };
 }
 let uid = 0;
-export function problem(text: string) { const x = { id: ++uid, text }; st.errors.push(x); sound('lose'); setTimeout(() => { st.errors = st.errors.filter((y) => y !== x); bump(); }, 4500); bump(); }
+export function problem(text: string) { const x = { id: ++uid, text }; st.errors.push(x); sound('bad', { gain: 0.35, rate: 1.3 }); setTimeout(() => { st.errors = st.errors.filter((y) => y !== x); bump(); }, 4500); bump(); }
 
 function receive(m: S2C) {
   switch (m.t) {
@@ -71,15 +71,16 @@ function receive(m: S2C) {
     case 'pieces': st.pieces = m.list; setPieces(m.list); break;
     case 'rooms': st.rooms = m.list; if (!st.lobby && want) { /* the table is gone */ want = ''; } break;
     case 'lobby':
+      if (st.lobby && m.lobby && !st.lobby.playing && m.lobby.playing) sound('shuffle');
       st.lobby = m.lobby;
       if (m.lobby) { want = m.lobby.code; if (location.hash.slice(1) !== want) history.replaceState(null, '', '#' + want); }
       else { want = ''; st.s = null; st.chat = []; st.log = []; queue.length = 0; st.mine = []; st.open = st.who = null; history.replaceState(null, '', location.pathname); }
       break;
-    case 'content': st.content = m.content; st.geo = geometry(m.content); st.looks.clear(); break;
+    case 'content': st.content = m.content; setSounds(m.content.rules); st.geo = geometry(m.content); st.looks.clear(); break;
     case 'log': st.log = m.list; break;
     case 'state': queue.push({ ...m, at: performance.now() }); void run(); break;
     case 'look': st.looks.set(m.look.space, m.look); break;
-    case 'chat': if (!st.chat.some((c) => c.at === m.at && c.text === m.text)) { st.chat = [...st.chat, m].slice(-100); if (Date.now() - m.at < 3000 && m.from !== st.me) sound('chat'); } break;
+    case 'chat': if (!st.chat.some((c) => c.at === m.at && c.text === m.text)) { st.chat = [...st.chat, m].slice(-100); if (Date.now() - m.at < 3000 && m.from !== st.me) sound('chat', { gain: 0.6, rate: 1.4 }); } break;
     case 'err': problem(m.text); break;
   }
 }
@@ -116,6 +117,8 @@ const log = (e: Of<'log'>) => { st.log = [...st.log.slice(-299), { text: e.text,
 const P = (id: string | null) => st.s?.players.find((p) => p.id === id);
 function banner(x: Omit<Banner, 'id'>, ms = 2400) { const b = { ...x, id: ++uid }; st.banners = [...st.banners.slice(-2), b]; setTimeout(() => { st.banners = st.banners.filter((y) => y !== b); bump(); }, ms); }
 
+/** the last step of a move is a little heavier */
+const LAND = { gain: 1.6, rate: 0.88 };
 async function play(e: Ev) {
   const s = st.s as State | null;
   if (!s) return;
@@ -131,9 +134,9 @@ async function play(e: Ev) {
       const p = P(e.p);
       if (!p) return;
       st.moved = p.id;
-      if (e.direct || e.path.length <= 1) { p.pos = e.path.at(-1) ?? p.pos; p.track = e.tracks.at(-1) ?? p.track; sound(e.direct ? 'fly' : 'step'); bump(); await wait(e.direct ? 620 : 260); return; }
+      if (e.direct || e.path.length <= 1) { p.pos = e.path.at(-1) ?? p.pos; p.track = e.tracks.at(-1) ?? p.track; if (e.direct) sound('fly'); sound('step', { ...LAND, at: e.direct ? 0.5 : 0 }); bump(); await wait(e.direct ? 620 : 260); return; }
       const ms = Math.max(75, Math.min(190, 2600 / e.path.length));
-      for (let i = 0; i < e.path.length; i++) { p.pos = e.path[i]; p.track = e.tracks[i] ?? p.track; sound('step'); bump(); await wait(ms); }
+      for (let i = 0; i < e.path.length; i++) { p.pos = e.path[i]; p.track = e.tracks[i] ?? p.track; sound('step', i === e.path.length - 1 ? LAND : undefined); bump(); await wait(ms); }
       await wait(180);
       return;
     }
@@ -143,19 +146,22 @@ async function play(e: Ev) {
       if (b) { b.cash += e.amount; float(b.id, e.amount, e.why); }
       if (e.to === 'pool') s.pool += e.amount;
       if (e.from === 'pool') s.pool = Math.max(0, s.pool - e.amount);
-      if (a?.id === st.me || b?.id === st.me || a?.id === s.turn || b?.id === s.turn) sound(b && (b.id === st.me || !a) ? 'gain' : a?.id === st.me ? 'lose' : 'gain');
+      if (a?.id === st.me || b?.id === st.me || a?.id === s.turn || b?.id === s.turn) {
+        const mine = a?.id === st.me || b?.id === st.me, bought = a && !e.to && st.content!.spaces.some((x) => x.price && x.name === e.why), built = a && !e.to && /^(House|Hotel|Skyscraper|Transit building) on /.test(e.why);
+        sound(built ? 'build' : bought ? 'buy' : b && (b.id === st.me || !a) ? 'gain' : 'pay', { gain: mine ? 1 : 0.6 });
+      }
       bump(); await wait(240);
       return;
     }
-    case 'card': st.spot = { ...e, n: ++uid }; { const x = st.spot; setTimeout(() => { if (st.spot === x) { st.spot = null; bump(); } }, 8000); } sound('card'); bump(); await wait(e.act === 'draws' && e.p === st.me ? 200 : 650); return;
+    case 'card': st.spot = { ...e, n: ++uid }; { const x = st.spot; setTimeout(() => { if (st.spot === x) { st.spot = null; bump(); } }, 8000); } sound(e.act === 'draws' ? 'draw' : 'place'); bump(); await wait(e.act === 'draws' && e.p === st.me ? 200 : 650); return;
     case 'banner': {
       const over = /wins!|Game over/.test(e.title);
-      if (/builds/.test(e.title)) sound('build'); else if (/^Auction/.test(e.title)) sound('gavel'); else if (over) sound('win'); else if (e.tone === 'bad') sound('bad');
+      if (/builds/.test(e.title)) sound('build'); else if (/^Auction/.test(e.title)) sound('gavel'); else if (over) sound('win'); else if (/goes to jail$/.test(e.title)) sound('jail'); else if (/have a deal$/.test(e.title)) sound('place'); else if (e.tone === 'bad') sound('bad');
       if (/'s turn$/.test(e.title)) { st.spot = null; st.bids = null; st.dice = null; }
       banner(e); bump(); await wait(/'s turn$/.test(e.title) ? 420 : 700);
       return;
     }
-    case 'bids': st.bids = { ...e, n: ++uid }; sound('gavel'); bump(); await wait(1500); { const x = st.bids; setTimeout(() => { if (st.bids === x) { st.bids = null; bump(); } }, 4000); } return;
+    case 'bids': st.bids = { ...e, n: ++uid }; sound('sold'); bump(); await wait(1500); { const x = st.bids; setTimeout(() => { if (st.bids === x) { st.bids = null; bump(); } }, 4000); } return;
   }
 }
 function float(p: string, amount: number, why: string) { if (!amount) return; const f = { id: ++uid, p, amount, why }; st.floats = [...st.floats.slice(-12), f]; setTimeout(() => { st.floats = st.floats.filter((x) => x !== f); bump(); }, 2600); }

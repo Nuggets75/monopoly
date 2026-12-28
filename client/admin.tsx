@@ -10,6 +10,9 @@ import { hasIcon, Icon, ICON_NAMES, spaceIcon, Sprites } from './icons.tsx';
 import { Logo } from './lobby-logo.tsx';
 import { Pieces } from './admin-pieces.tsx';
 import { RuleForm } from './rules.tsx';
+import { RULES } from '../shared/content.ts';
+import { SOUNDS, soundRule } from '../shared/sounds.ts';
+import { sound } from './sound.ts';
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const copy = <T,>(x: T): T => structuredClone(x);
@@ -27,8 +30,8 @@ async function api<T>(path: string, body?: unknown): Promise<T> {
   return j;
 }
 
-type Tab = 'pieces' | 'cards' | 'prices' | 'board' | 'rules' | 'stocks' | 'changes' | 'versions';
-const TABS: [Tab, string][] = [['cards', 'Cards'], ['prices', 'Prices and rents'], ['board', 'Board'], ['rules', 'Rules'], ['stocks', 'Stocks and transit'], ['pieces', 'Pieces'], ['changes', 'Changes'], ['versions', 'Versions']];
+type Tab = 'sounds' | 'pieces' | 'cards' | 'prices' | 'board' | 'rules' | 'stocks' | 'changes' | 'versions';
+const TABS: [Tab, string][] = [['cards', 'Cards'], ['prices', 'Prices and rents'], ['board', 'Board'], ['rules', 'Rules'], ['stocks', 'Stocks and transit'], ['pieces', 'Pieces'], ['sounds', 'Sounds'], ['changes', 'Changes'], ['versions', 'Versions']];
 interface Props { c: Content; def: Content; saved: Content; edit: (f: (c: Content) => void) => void }
 
 // ---------------------------------------------------------------- small inputs
@@ -173,12 +176,21 @@ function Stocks({ c, def, edit }: Props) {
 }
 
 // ---------------------------------------------------------------- what is different from the built-in content
+function Sounds({ c, def, edit }: Props) {
+  return <div class="page sounds"><p class="hint">Click a recording to hear and choose it, then save. Everybody at the table hears the same ones.</p>
+    {Object.entries(SOUNDS).map(([id, s]) => { const k = soundRule(id), now = String(c.rules[k]); return <div class={'rule' + (now !== def.rules[k] ? ' changed' : '')} key={id}>
+      <span class="what">{s.label}</span>
+      <span class="how">{[...Object.entries(s.opts).map(([o, x]): [string, string] => [o, x.name]), ['off', 'Silent'] as [string, string]].map(([o, name]) => <button class={'chip' + (now === o ? ' on' : '')} aria-pressed={now === o} onClick={() => { if (o !== 'off') sound(id, { pick: o }); if (now !== o) edit((y) => { y.rules[k] = o; }); }}>{name}</button>)}</span>
+    </div>; })}
+  </div>;
+}
+
 function Changes({ c, def, edit, open }: Props & { open: (deck: DeckId, id: string) => void }) {
   const p = diff(def, c), LIST: Record<string, string> = { groups: 'Color groups', tracks: 'Order of the spaces', spaces: 'Spaces', stocks: 'Stocks' };
   const rows: ComponentChildren[] = [];
   const says = (a: any, b: any): string => { if (!a) return 'new'; const l: string[] = []; for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) if (!same(a[k], b[k])) l.push(typeof b[k] === 'object' || typeof a[k] === 'object' ? { fx: 'effect', rent: 'rents', v: 'numbers', spaces: 'order', div: 'dividends' }[k] ?? k : `${{ n: 'copies', text: 'text', use: 'when' }[k] ?? k}${k === 'text' ? '' : `: ${a[k] ?? '-'} to ${b[k] ?? '-'}`}`); return l.join(', '); };
   const rules = Object.keys(p.rules ?? {});
-  if (rules.length) rows.push(<div><h3>Rules</h3>{rules.map((k) => <div class="crow"><span class="t"><b>{k}</b><small>{String(def.rules[k])} to {String(c.rules[k])}</small></span><button onClick={() => edit((y) => { y.rules[k] = def.rules[k]; })}>Undo</button></div>)}</div>);
+  if (rules.length) rows.push(<div><h3>Rules</h3>{rules.map((k) => <div class="crow"><span class="t"><b>{RULES[k]?.label ?? k}</b><small>{String(def.rules[k])} to {String(c.rules[k])}</small></span><button onClick={() => edit((y) => { y.rules[k] = def.rules[k]; })}>Undo</button></div>)}</div>);
   for (const d of Object.keys(def.decks) as DeckId[]) { const q = p.decks[d]; if (q.set.length + q.del.length) rows.push(<div><h3>{DECK_LABEL[d]}</h3>{(q.set as Card[]).map((k) => { const o = def.decks[d].find((x) => x.id === k.id); return <div class="crow"><button class="t" onClick={() => open(d, k.id)}><b>{k.title}</b><small>{says(o, k)}</small></button><button onClick={() => edit((y) => { y.decks[d] = o ? y.decks[d].map((x) => (x.id === k.id ? copy(o) : x)) : y.decks[d].filter((x) => x.id !== k.id); })}>{o ? 'Undo' : 'Delete'}</button></div>; })}{q.del.map((id) => { const o = def.decks[d].find((x) => x.id === id)!; return <div class="crow off"><span class="t"><b>{o.title}</b><small>deleted</small></span><button onClick={() => edit((y) => { y.decks[d].push(copy(o)); })}>Bring back</button></div>; })}</div>); }
   for (const k of Object.keys(LIST) as ('groups' | 'tracks' | 'spaces' | 'stocks')[]) { const q = p.lists[k]; if (q.set.length) rows.push(<div><h3>{LIST[k]}</h3>{(q.set as any[]).map((x) => { const o = (def[k] as any[]).find((z) => z.id === x.id); return <div class="crow"><span class="t"><b>{x.name}</b><small>{says(o, x)}</small></span>{o && <button onClick={() => edit((y) => { (y as any)[k] = (y[k] as any[]).map((z) => (z.id === x.id ? copy(o) : z)); })}>Undo</button>}</div>; })}</div>); }
   if (p.tables) rows.push(<div><h3>Rent by number owned</h3><div class="crow"><span class="t"><b>Changed</b></span><button onClick={() => edit((y) => { y.tables = copy(def.tables); })}>Undo</button></div></div>);
@@ -213,7 +225,7 @@ function Admin() {
   const props = { c, def: s.def, saved: s.content, edit };
   return <div class="admin">
     <header class="top"><b class="mark">INSANE</b><nav>{TABS.map(([k, t]) => <button class={tab === k ? 'on' : ''} onClick={() => { setTab(k); setGo(null); }}>{t}</button>)}</nav><i class="grow" /><a href="/">To the game</a></header>
-    <main>{tab === 'cards' && <Cards key={go?.id ?? ''} {...props} go={go} />}{tab === 'prices' && <Prices {...props} />}{tab === 'board' && <Board {...props} />}{tab === 'rules' && <div class="page"><p class="hint">The standard for new tables. Hosts can still change every rule for one game.</p><RuleForm rules={c.rules} base={s.def.rules} set={(k, v) => edit((y) => { y.rules[k] = v; })} /></div>}{tab === 'pieces' && <Pieces api={api} />}{tab === 'stocks' && <Stocks {...props} />}{tab === 'changes' && <Changes {...props} open={(deck, id) => { setGo({ deck, id }); setTab('cards'); }} />}{tab === 'versions' && <Versions s={s} c={c} load={load} />}</main>
+    <main>{tab === 'cards' && <Cards key={go?.id ?? ''} {...props} go={go} />}{tab === 'prices' && <Prices {...props} />}{tab === 'board' && <Board {...props} />}{tab === 'rules' && <div class="page"><p class="hint">The standard for new tables. Hosts can still change every rule for one game.</p><RuleForm rules={c.rules} base={s.def.rules} set={(k, v) => edit((y) => { y.rules[k] = v; })} /></div>}{tab === 'pieces' && <Pieces api={api} />}{tab === 'sounds' && <Sounds {...props} />}{tab === 'stocks' && <Stocks {...props} />}{tab === 'changes' && <Changes {...props} open={(deck, id) => { setGo({ deck, id }); setTab('cards'); }} />}{tab === 'versions' && <Versions s={s} c={c} load={load} />}</main>
     <footer class="savebar">{err ? <p class="note">{err}</p> : <p>{said || (dirty ? 'You have unsaved changes.' : 'Everything is saved.')}</p>}<i class="grow" />
       <button disabled={!past.current.length} onClick={() => { setC(past.current.pop()!); setSaid(''); }}>Undo</button>
       <input value={note} placeholder="Note for this version" maxLength={120} onInput={(e) => setNote(e.currentTarget.value)} />

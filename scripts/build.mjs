@@ -15,6 +15,7 @@ const web = { bundle: true, format: 'esm', target: 'es2022', minify: true, sourc
 await build({ ...web, entryPoints: [join(root, 'client/main.tsx')], outfile: join(pub, 'client.js') });
 await build({ ...web, entryPoints: [join(root, 'client/admin.tsx')], outfile: join(pub, 'admin.js') });
 for (const f of ['index.html', 'admin.html', 'style.css', 'icon.svg']) cpSync(join(root, 'client', f), join(pub, f));
+cpSync(join(root, 'client/sounds'), join(pub, 'sounds'), { recursive: true });
 // the player pieces are modelled in code (tokens/) and written out as files
 await build({ entryPoints: [join(root, 'tokens/build.ts')], bundle: true, platform: 'node', format: 'esm', target: 'node22', outfile: join(out, 'tokens.mjs'), logLevel: 'warning' });
 execFileSync(process.execPath, [join(out, 'tokens.mjs'), join(pub, 'pieces')], { stdio: 'inherit' });
