@@ -1,0 +1,26 @@
+# Insane - builds straight from the GitHub repository. Paste this into Dockhand (or any compose UI).
+#
+# While the repository is public nothing else is needed. If you make it private (recommended, see README), use the
+# second "context" line instead and add the variable GIT_AUTH_TOKEN: a fine-grained GitHub token for the repository
+# "monopoly" with the permission "Contents: Read-only". The token for Squares does not cover this repository unless
+# you add it there.
+services:
+  monopoly:
+    build:
+      context: https://github.com/Nuggets75/monopoly.git#main
+      # context: https://x-access-token:${GIT_AUTH_TOKEN}@github.com/Nuggets75/monopoly.git#main
+    image: monopoly:local
+    container_name: monopoly
+    restart: unless-stopped
+    ports:
+      - "8095:8080"
+    environment:
+      # Optional: a code everybody has to enter before they get in. Unset or empty = anyone with the address.
+      ACCESS_CODE: ${ACCESS_CODE:-}
+      # Optional: the code for the admin page (/admin). Unset = the server makes one up and prints it in its log.
+      ADMIN_CODE: ${ADMIN_CODE:-}
+    volumes:
+      - monopoly-data:/data
+
+volumes:
+  monopoly-data:

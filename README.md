@@ -1,0 +1,50 @@
+# Insane
+
+A property trading board game for the browser, made from our own version of a Tabletop Simulator mod: both boards, all
+202 spaces, 549 cards, stocks, investments, court fees, travel vouchers, Roll 3 and our house rules. The server knows
+the rules and does the bookkeeping; the players roll, decide, trade and argue.
+
+## Running it on the server
+
+Paste `compose.yaml` into Dockhand and deploy. It builds straight from this repository and listens on port **8095**.
+All data (admin changes, running games, your own pieces) is in the volume `monopoly-data`.
+
+| Variable | |
+| --- | --- |
+| `ACCESS_CODE` | Optional. A code everybody has to enter once |
+| `ADMIN_CODE` | Optional. The code for `/admin`. Without it the server makes one up, prints it in its log and keeps it in `/data/admin-code.txt` |
+| `GIT_AUTH_TOKEN` | Only if the repository is private: a fine-grained token with "Contents: Read-only" for it |
+
+After a push: rebuild without cache, then restart. Running games survive a restart.
+
+Behind a reverse proxy, WebSockets have to be passed on for `/ws`.
+
+## Playing
+
+- One player hosts a table and shares the link. The host sets the house rules and can switch off cards or whole decks.
+- Computer players can fill empty chairs (they play without a plan).
+- The host has *Undo* and *Table tools* (money, positions, owners, houses, cards...) to put things right by hand.
+- Whoever loses the connection just opens the link again. For somebody who is away the host can answer.
+
+## Admin page
+
+`/admin`: every card (text, number of copies, effects), prices and rents, spaces and their order, rules, stocks, pieces.
+Only the differences to the built-in version are stored, so an update of the game keeps them. Every save is a version
+that can be loaded again.
+
+*Pieces* takes your tokens over from Tabletop Simulator: choose the save and the folder `Mods/Models` of the computer
+where the game was played. The files go to the server's volume, not into this repository.
+
+## Working on it
+
+    npm install
+    npm run build && npm start      # http://localhost:8080
+    npm run typecheck
+    npm test -- 200                 # 200 simulated games
+
+- `shared/` content (board, cards, rules) and types, `server/` rules engine, tables, storage, `client/` browser,
+  `tokens/` the models of the pieces, `test/` the simulation
+- The rules are generators (`server/engine.ts`): they ask questions and continue with the answers. A game is saved as
+  the state at the start of the turn plus the answers since.
+- A card is a list of building blocks (`shared/cards.ts`), described for the admin page in `shared/schema.ts`, carried
+  out in `server/fx.ts`.
