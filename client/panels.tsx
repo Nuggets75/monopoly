@@ -111,7 +111,7 @@ function Ask({ q }: { q: Prompt }) {
       {head}
       {main.map((o, i) => <Option key={o.id} o={o} big={i === main.length - 1 || o.id === 'roll'} onClick={() => say(o.id)} />)}
       {other.map((o) => <Option key={o.id} o={o} onClick={() => say(o.id)} />)}
-      {way.length > 0 && <Fold title={q.def === 'roll' ? 'Travel vouchers instead of rolling' : 'Travel vouchers'} n={way.length}>{way.map((o) => <Option key={o.id} o={o} onClick={() => say(o.id)} />)}</Fold>}
+      {way.length > 0 && <Fold title={q.def === 'roll' ? 'Travel vouchers instead of rolling' : 'Use one of your travel vouchers'} n={way.length} open={q.def === 'roll' ? undefined : true}>{way.map((o) => <Option key={o.id} o={o} onClick={() => say(o.id)} />)}</Fold>}
       {rest.length > 0 && <Fold title="Cards and helpers you can use now" n={rest.length} open>{rest.map((o) => <Option key={o.id} o={o} onClick={() => say(o.id)} />)}</Fold>}
     </div>;
   }

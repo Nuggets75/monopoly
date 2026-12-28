@@ -41,6 +41,7 @@ where the game was played. The files go to the server's volume, not into this re
     npm run build && npm start      # http://localhost:8080
     npm run typecheck
     npm test -- 200                 # 200 simulated games
+    npm run test:vouchers           # the bus and combined travel vouchers
 
 - `shared/` content (board, cards, rules) and types, `server/` rules engine, tables, storage, `client/` browser,
   `tokens/` the models of the pieces, `test/` the simulation

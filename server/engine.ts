@@ -35,7 +35,9 @@ export const usd = (n: number) => '$' + Math.round(n).toLocaleString('en-US');
 const list = (s: unknown) => String(s ?? '').split(',').map((x) => x.trim()).filter(Boolean);
 export type Seat = { id: string; name: string; token: string; color: string; bot?: boolean };
 
-const freshTurn = () => ({ extra: 0, fewer: 0, loaded: 0, vouchers: 0, redraw: false, interrupt: null as string | null, bonusUsed: false, rev: false });
+/** how a travel voucher went: never mind, done, done with another turn */
+type Trip = 'no' | 'done' | 'again';
+const freshTurn = () => ({ extra: 0, fewer: 0, loaded: 0, vouchers: 0, again: 0, redraw: false, interrupt: null as string | null, bonusUsed: false, rev: false });
 
 export class Game {
   s: State;
@@ -721,11 +723,15 @@ export class Game {
   *moves(p: Player): Gen {
     let doubles = 0;
     for (let guard = 0; guard < 20; guard++) {
-      let v = '';
-      while (!v) v = yield* this.menu(p, true);
-      if (v === 'subway') { yield* this.subway(p); return; }
+      let v = '', trip: Trip = 'no';
+      do {
+        v = '';
+        while (!v) v = yield* this.menu(p, true);
+        if (v[0] === 'v') trip = yield* this.voucher(p, +v.slice(1));
+      } while (v[0] === 'v' && trip === 'no');
+      if (v[0] === 'v') { if (trip === 'again' || this.more()) continue; return; }
+      if (v === 'subway') { yield* this.subway(p); if (this.more()) continue; return; }
       p.subway = false;
-      if (v[0] === 'v') { if (yield* this.voucher(p, +v.slice(1))) continue; return; }
       this.t.rev = !!p.reverse;
       const r = yield* this.roll(p, 2);
       if (r.triple) {
@@ -739,10 +745,12 @@ export class Game {
       const cut = yield* this.moveRoll(p, r);
       if (!cut) yield* this.bonus(p, r);
       yield* this.interrupted(p);
-      if (cut || !r.doubles || this.event('noDoubles', p)) return;
-      this.log(`${p.name} rolled doubles and goes again`, p);
+      if (!cut && r.doubles && !this.event('noDoubles', p)) { this.log(`${p.name} rolled doubles and goes again`, p); continue; }
+      if (!this.more()) return;
     }
   }
+  /** another turn from a voucher that was used after rolling */
+  private more() { return this.t.again > 0 && !!this.t.again--; }
   everywhere() { return [...this.on.keys()]; }
 
   *roll(p: Player, whites: number, speed = true): Gen<Roll> {
@@ -847,29 +855,52 @@ export class Game {
   }
   *bonusMove(p: Player, r: Roll, kind: string): Gen {
     const m: Move = { how: 'bonus', roll: r.total, odd: r.total % 2 === 1, white: r.white, max: kind === 'M' };
+    const bus = kind === 'B', mode = bus ? String(this.c.rules.bus) : 'official', max = this.R('maxVouchers');
+    const any = () => this.unowned().length > 0;
+    /** where the bonus move leads, seen from here. A turn that goes backwards also has a backwards bonus move */
+    const aim = () => {
+      const was = p.reverse, free = any();
+      if (this.t.rev) p.reverse = true;
+      const n = this.reach(p, m, (id) => { const d = this.s.deeds[id]; return bus ? this.sp(id).type === 'draw' : !!d && (free ? !d.owner : d.owner !== p.id && !d.mort); });
+      const to = n ? this.preview(p, n, m).at(-1)! : '';
+      p.reverse = was;
+      return { n, to };
+    };
     let used = false;
-    if (!this.t.vouchers && p.vouchers.length && !this.event('noVouchers', p) && p.cash >= this.eventSum('voucherCost', 'amount', p)) {
-      const v: string = yield* this.ask({ p: p.id, kind: 'turn', title: kind === 'M' ? 'Bonus move: next property' : 'You rolled the bus', def: 'go' }, () => [{ id: 'go', label: 'Take the bonus move', tone: 'go' }, ...p.vouchers.map((h) => ({ ...this.cardOpt('travel', h.id, 'v' + h.uid), sub: 'first, then the bonus move' }))]);
-      if (v === 'interrupt') yield* this.interrupted(p);
-      if (v[0] === 'v') { yield* this.voucher(p, +v.slice(1)); used = true; }
-    }
-    if (p.subway) { yield* this.subway(p); return; }
-    if (this.t.rev) p.reverse = true;
-    if (kind === 'M') {
-      const any = this.unowned().length > 0;
-      const n = this.reach(p, m, (id) => { const d = this.s.deeds[id]; return !!d && (any ? !d.owner : d.owner !== p.id && !d.mort); });
-      if (!n) { p.reverse = false; this.log(`${p.name} cannot reach ${any ? 'an unowned property' : 'a property of somebody else'}`, p); return; }
-      this.log(`${p.name} moves on to the next ${any ? 'unowned property' : 'property'}`, p);
-      yield* this.walk(p, n, m);
+    const opts = () => {
+      const o: Opt[] = [], { n, to } = aim(), left = this.s.piles.travel.draw.length > 0, full = p.vouchers.length >= max, draw = bus && !used && left && !full;
+      if (bus && !used) o.push({ id: 'draw', label: 'Take a new travel voucher', sub: !left ? 'The deck is empty' : full ? `You already hold ${max}` : `You hold ${p.vouchers.length} of ${max}`, off: !draw, tone: 'go' });
+      if (p.subway) o.push({ id: 'subway', label: 'Take the subway now', sub: 'Move directly to any space', tone: draw ? undefined : 'go' });
+      else if (n && (mode !== 'voucher' || !left)) o.push({ id: 'go', label: `Go to ${this.name(to)}`, space: to, sub: bus ? 'The next card space' : any() ? 'The next unowned property' : 'The next property of somebody else', tone: bus && !used ? undefined : 'go' });
+      if (!o.some((x) => !x.off)) o.push({ id: '-', label: 'Do nothing' });
+      const cost = this.eventSum('voucherCost', 'amount', p);
+      if (!used && !this.event('noVouchers', p) && (mode !== 'official' || !this.t.vouchers)) for (const h of p.vouchers) o.push({ ...this.cardOpt('travel', h.id, 'v' + h.uid), sub: [mode === 'official' ? 'Use it first, the bonus move follows' : '', cost ? `Costs ${usd(cost)}` : ''].filter(Boolean).join('. ') || undefined, off: p.cash < cost });
+      return o;
+    };
+    for (let guard = 0; guard < 60; guard++) {
+      const on = opts().filter((x) => !x.off);
+      let v = on[0].id;
+      if (on.length > 1 || v === 'draw') v = yield* this.ask({ p: p.id, kind: 'turn', title: bus ? 'You rolled the bus' : 'Bonus move', text: mode === 'voucher' && !used ? 'Use one of your travel vouchers or take a new one.' : undefined, def: v }, opts);
+      if (v === 'interrupt') { yield* this.interrupted(p); continue; }
+      if (v[0] === 'v') {
+        const trip = yield* this.voucher(p, +v.slice(1));
+        if (trip === 'no') continue;
+        if (trip === 'again') this.t.again++;
+        if (mode !== 'official' || p.out) return;
+        used = true;
+        continue;
+      }
+      if (v === 'draw') yield* this.drawTo(p, 'travel');
+      if (v === 'subway') yield* this.subway(p);
+      if (v === 'go') {
+        const { n } = aim();
+        if (this.t.rev) p.reverse = true;
+        this.log(`${p.name} moves on to the next ${bus ? 'card space' : any() ? 'unowned property' : 'property'}`, p);
+        yield* this.walk(p, n, m);
+      }
+      if (v === '-') this.log(bus ? `${p.name} has no use for the bus` : `${p.name} cannot reach ${any() ? 'an unowned property' : 'a property of somebody else'}`, p);
       return;
     }
-    const n = this.reach(p, m, (id) => this.sp(id).type === 'draw');
-    const to = n ? this.preview(p, n, m).at(-1)! : '';
-    const full = p.vouchers.length >= this.R('maxVouchers');
-    const canDraw = !used && !full && this.s.piles.travel.draw.length > 0;
-    let v = canDraw ? 'draw' : 'go';
-    if (canDraw && n) v = yield* this.ask({ p: p.id, kind: 'pick', title: 'You rolled the bus', opts: [{ id: 'draw', label: 'Take a travel voucher', sub: `You hold ${p.vouchers.length} of ${this.R('maxVouchers')}`, tone: 'go' }, { id: 'go', label: `Go to ${this.name(to)}`, space: to, sub: 'The next card space' }], def: 'draw' });
-    if (v === 'draw') { p.reverse = false; yield* this.drawTo(p, 'travel'); } else if (n) yield* this.walk(p, n, m);
   }
   /** steps to the first matching space when following the odd/even rules of a roll, 0 = never */
   reach(p: Player, m: Move, want: (id: string) => boolean): number { return this.preview(p, 220, m).findIndex(want) + 1; }
@@ -1577,18 +1608,41 @@ export class Game {
 
   // ------------------------------------------------------------ travel vouchers
   /** true = the turn goes on as if nothing had moved (Private Jet, or changed one's mind) */
-  *voucher(p: Player, uid: number): Gen<boolean> {
+  *voucher(p: Player, uid: number): Gen<Trip> {
     const first = p.vouchers.find((h) => h.uid === uid);
-    if (!first) return true;
-    const used = [first], F = (h: Held) => this.card(h.id).fx[0], net = () => used.reduce((a, h) => a + (F(h).op === 'vSteps' ? Number(F(h).n) : 0), 0);
-    while (F(first).combine) {
-      const rest = p.vouchers.filter((h) => !used.includes(h) && F(h).combine);
-      if (!rest.length) break;
-      const v: string = yield* this.ask({ p: p.id, kind: 'pick', title: 'Combine vouchers?', text: `${used.map((h) => this.card(h.id).title).join(' + ')}${net() ? ` = ${net() > 0 ? '+' : ''}${net()}` : ''}`, opts: [{ id: '-', label: 'Go!', tone: 'go' }, ...rest.map((h) => this.cardOpt('travel', h.id, 'v' + h.uid))], def: '-' });
-      if (v === '-') break;
-      used.push(rest.find((h) => 'v' + h.uid === v)!);
+    if (!first) return 'no';
+    const F = (h: Held) => this.card(h.id).fx[0], steps = this.c.rules.combine !== 'sum', used = [first];
+    const cost = () => this.eventSum('voucherCost', 'amount', p);
+    const rest = () => (F(first).combine && !this.event('noVouchers', p) ? p.vouchers.filter((h) => F(h).combine && !used.includes(h)) : []);
+    if (steps) {
+      // one after the other: each move is finished with everything that happens on its space, then the next voucher may follow
+      if (!(yield* this.ride(p, used))) return 'no';
+      while (!p.out && !p.jail && rest().length && p.cash >= cost()) {
+        const v: string = yield* this.ask({ p: p.id, kind: 'turn', title: 'Play another voucher?', text: `You are on ${this.name(p.pos)}.${p.subway ? ' Another voucher takes you away from the subway.' : p.reverse ? ' Your next move goes backwards, with a voucher too.' : ''}`, def: '-' }, () => [{ id: '-', label: 'No, stay here', tone: 'go' }, ...rest().map((h) => ({ ...this.cardOpt('travel', h.id, 'v' + h.uid), sub: cost() ? `Costs ${usd(cost())}` : undefined, off: p.cash < cost() }))]);
+        if (v === 'interrupt') { yield* this.interrupted(p); continue; }
+        const h = rest().find((x) => 'v' + x.uid === v);
+        if (!h) break;
+        if (yield* this.ride(p, [h])) used.push(h);
+      }
+    } else {
+      // rulebook: all of them at once, only the last space counts
+      while (rest().length && p.cash >= cost() * (used.length + 1)) {
+        const net = used.reduce((a, h) => a + (F(h).op === 'vSteps' ? Number(F(h).n) : 0), 0);
+        const v: string = yield* this.ask({ p: p.id, kind: 'pick', title: 'Combine vouchers?', text: `${used.map((h) => this.card(h.id).title).join(' + ')}${net ? ` = ${net > 0 ? '+' : ''}${net}` : ''}`, opts: [{ id: '-', label: 'Go!', tone: 'go' }, ...rest().map((h) => this.cardOpt('travel', h.id, 'v' + h.uid))], def: '-' });
+        if (v === '-') break;
+        used.push(rest().find((h) => 'v' + h.uid === v)!);
+      }
+      if (!(yield* this.ride(p, used))) return 'no';
     }
-    const main = used.find((h) => F(h).op === 'vKind') ?? first, f = F(main), steps = net();
+    if (!used.some((h) => F(h).again)) return 'done';
+    this.t.vouchers = 0;
+    this.log(`${p.name} takes another turn`, p);
+    return 'again';
+  }
+  /** moves with one voucher or several added up. false = never mind, nothing was used */
+  *ride(p: Player, used: Held[]): Gen<boolean> {
+    const F = (h: Held) => this.card(h.id).fx[0], steps = used.reduce((a, h) => a + (F(h).op === 'vSteps' ? Number(F(h).n) : 0), 0);
+    const main = used.find((h) => F(h).op === 'vKind') ?? used[0], f = F(main);
     const l = this.tracks.get(p.track)!.spaces, at = l.indexOf(p.pos), q = l.length / 4, dir = p.reverse ? -1 : 1;
     let l2: string[] | null = null;
     if (f.op === 'vKind') l2 = this.c.spaces.filter((x) => list(f.kinds).includes(x.type) && this.on.has(x.id) && x.id !== p.pos && this.route(p, (y) => y === x.id)).map((x) => x.id);
@@ -1597,9 +1651,9 @@ export class Game {
     if (f.op === 'vSide') { const n = dir > 0 ? q - (at % q) : at % q || q; l2 = Array.from({ length: n }, (_, i) => l[(at + dir * (i + 1) + l.length) % l.length]); }
     const quiet = f.op === 'vKind' || f.op === 'vTransit';
     const to = l2 ? yield* this.pickSpace(p, this.card(main.id).title, quiet ? 'Where to? You pay no rent there.' : 'Where to?', l2, [{ id: '-', label: 'Never mind' }]) : null;
-    if (l2 && !to) return true;
+    if (l2 && !to) return false;
     this.t.vouchers++;
-    yield* this.charge(p, this.eventSum('voucherCost', 'amount', p), 'bank', 'Fuel Shortage');
+    yield* this.charge(p, this.eventSum('voucherCost', 'amount', p) * used.length, 'bank', 'Fuel Shortage');
     for (const h of used) {
       this.played(p, h);
       const cf = this.held(p, 'voucher')[0], fees = cf ? Number(this.card(cf.id).fx[0].court) : 0;
@@ -1611,9 +1665,9 @@ export class Game {
       if (F(h).expire) yield* this.expire(p);
     }
     const m: Move = { how: 'voucher', max: true };
-    if (f.op === 'vSteps') { if (steps) yield* this.walk(p, steps, m); return false; }
-    if (f.op === 'vBridge') { yield* this.advance(p, (x) => this.sp(x).type === 'bridge', m); p.bridge = true; return false; }
-    if (dir < 0 && (f.op === 'vSide' || f.op === 'vTrack')) { yield* this.walk(p, (at - l.indexOf(to!) + l.length) % l.length, m); return false; }
+    if (f.op === 'vSteps') { if (steps) yield* this.walk(p, steps, m); return true; }
+    if (f.op === 'vBridge') { yield* this.advance(p, (x) => this.sp(x).type === 'bridge', m); p.bridge = true; return true; }
+    if (dir < 0 && (f.op === 'vSide' || f.op === 'vTrack')) { yield* this.walk(p, (at - l.indexOf(to!) + l.length) % l.length, m); return true; }
     if (quiet && steps) {
       // the harbor or airport is only a stopover
       const way = this.route(p, (x) => x === to)!;
@@ -1621,8 +1675,7 @@ export class Game {
       yield* this.walk(p, steps, m);
     } else yield* this.advance(p, (x) => x === to, quiet ? { ...m, noRent: true, noBuy: true } : m, true);
     if (f.op === 'vTransit') p.transit = true;
-    if (f.again) this.t.vouchers = 0;
-    return !!f.again;
+    return true;
   }
   *expire(p: Player): Gen {
     for (const q of this.order(p)) {

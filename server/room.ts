@@ -1,5 +1,6 @@
 import type { Content, DeckId, Ev, Prompt } from '../shared/types.ts';
 import type { Can, Lobby, LogLine, Look, S2C, SeatInfo, View, Waiting } from '../shared/protocol.ts';
+import { withRules } from '../shared/content.ts';
 import { type LobbyOpts, withOpts } from '../shared/setup.ts';
 import { DECK_NAME, Game, OWNABLE, TRANSIT } from './engine.ts';
 import { botAct } from './bot.ts';
@@ -290,7 +291,7 @@ export class Room {
   static load(d: any, store: Store): Room {
     const r = new Room(d.code, d.host, store);
     r.seats = d.seats.map((s: SeatInfo) => ({ ...s, online: !!s.bot }));
-    r.opts = d.opts; r.at = d.at; r.content = d.content; r.book = d.book; r.chats = d.chats ?? []; r.logs = d.logs ?? [];
+    r.opts = d.opts; r.at = d.at; r.content = withRules(d.content); r.book = d.book; r.chats = d.chats ?? []; r.logs = d.logs ?? [];
     r.rebuild();
     return r;
   }

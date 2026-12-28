@@ -35,6 +35,8 @@ export const RULES: Record<string, RuleDef> = {
   speedFaces: { group: 'Moving', def: '1,2,3,M,M,B', label: 'Faces of the speed die', help: 'Numbers, M = go to the next unowned property, B = bus' },
   bridgeMin: { group: 'Moving', def: 7, label: 'London Bridge: cross from a roll of' },
   maxVouchers: { group: 'Moving', def: 5, label: 'Travel vouchers a player can hold', help: 'Your house rule 8' },
+  bus: { group: 'Moving', def: 'voucher', label: 'Rolling the bus', opts: ['voucher', 'any', 'official'], help: 'Your house rule: use a travel voucher or take a new one. Official: take one or go to the next card space, using a voucher before that is extra' },
+  combine: { group: 'Moving', def: 'steps', label: 'Combined travel vouchers', opts: ['steps', 'sum'], help: 'Your house rule: one after the other, every space counts. Official: added up, only the last space counts' },
   transitFare: { group: 'Moving', def: 50, label: 'Travelling from cabs, harbors, airports: to the owner' },
   transitFareOwn: { group: 'Moving', def: 20, label: 'The same as the owner: to the Pool' },
   payReverse: { group: 'Moving', def: true, label: 'Pay corners also pay when moving backwards' },
@@ -66,6 +68,9 @@ export const RULES: Record<string, RuleDef> = {
 export function defaultRules(): Rules {
   return Object.fromEntries(Object.entries(RULES).map(([k, r]) => [k, r.def]));
 }
+
+/** saved games from before a rule existed get its default */
+export function withRules(c: Content): Content { return { ...c, rules: { ...defaultRules(), ...c.rules } }; }
 
 export function defaultContent(): Content {
   return structuredClone({ name: 'Our version', rev: 0, rules: defaultRules(), groups: GROUPS, tracks: TRACKS, spaces: SPACES, decks: DECKS, stocks: STOCKS, tables: TABLES });
