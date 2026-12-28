@@ -6,7 +6,7 @@ the rules and does the bookkeeping; the players roll, decide, trade and argue.
 
 ## Running it on the server
 
-Paste `compose.yaml` into Dockhand and deploy. It builds straight from this repository and listens on port **8095**.
+Paste `compose.yaml` into Dockhand and deploy. It builds straight from this repository and listens on port **8195**.
 All data (admin changes, running games, your own pieces) is in the volume `monopoly-data`.
 
 | Variable | |
