@@ -202,8 +202,9 @@ export function PropRow({ x, own, bare }: { x: Space; own: boolean; /** only the
     {own && !s.s!.over && <span class="acts">
       {b && !d.mort && <button disabled={!!b.err} title={b.err ?? `Build for ${usd(b.cost)}`} onClick={() => act({ a: 'build', space: x.id })}>Build {usd(b.cost)}</button>}
       {tr !== undefined && <button title="Doubles the rent" onClick={() => act({ a: 'transit', space: x.id })}>Upgrade {usd(tr)}</button>}
-      {d.houses > 0 && <button disabled={idle} class="sell" title="Sell one building back to the bank" onClick={() => act({ a: 'unbuild', space: x.id })}>Sell</button>}
-      {d.bldg && <button disabled={idle} class="sell" onClick={() => act({ a: 'untransit', space: x.id })}>Sell</button>}
+      {d.houses > 0 && <button disabled={idle} class="sell" title="Sell one building back to the bank" onClick={() => act({ a: 'unbuild', space: x.id })}>Sell a building</button>}
+      {d.bldg && <button disabled={idle} class="sell" onClick={() => act({ a: 'untransit', space: x.id })}>Sell the building</button>}
+      {w && !w.fx.some((f) => f.op === 'slums') && <button disabled={idle} class="sell" title={`Sell ${w.title} back to the bank for half its price`} onClick={() => act({ a: 'unworks', space: x.id })}>Sell {w.title} +{usd((typeof w.cost === 'string' ? parseInt(w.cost) * (x.house ?? 0) : Number(w.cost || 0)) / 2)}</button>}
       {!d.houses && !d.bldg && !d.mort && <button disabled={idle} class="sell" title="Mortgage this property" onClick={() => act({ a: 'mortgage', space: x.id })}>Mortgage +{usd(cost)}</button>}
       {d.mort && <button disabled={idle} title={`Costs ${usd(cost)} and the fee`} onClick={() => act({ a: 'unmortgage', space: x.id })}>Lift mortgage</button>}
     </span>}

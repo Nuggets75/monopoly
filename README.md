@@ -17,7 +17,8 @@ All data (admin changes, running games, your own pieces) is in the volume `monop
 
 After a push: rebuild without cache, then restart. Running games survive a restart.
 
-Behind a reverse proxy, WebSockets have to be passed on for `/ws`.
+Behind a reverse proxy, WebSockets have to be passed on for `/ws`. It should also send `X-Real-IP` or `X-Forwarded-For`
+(most do by default): ten wrong codes lock an address for ten minutes, and without it everybody shares one address.
 
 ## Playing
 
@@ -47,7 +48,10 @@ where the game was played. The files go to the server's volume, not into this re
     npm run build && npm start      # http://localhost:8080
     npm run typecheck
     npm test -- 200                 # 200 simulated games
-    npm run test:vouchers           # the bus and combined travel vouchers
+    npm test -- mess 50             # the same with randomly changed cards, prices and rules
+    npm run test:vouchers           # bus, vouchers, doubles, triples, empty decks
+    npm run test:rules              # every house rule, employee, Public Work, lasting event and kept card
+    npm run test:online             # playing over the network: dropping out, restart, undo, broken requests
 
 - `shared/` content (board, cards, rules) and types, `server/` rules engine, tables, storage, `client/` browser,
   `tokens/` the models of the pieces, `test/` the simulation

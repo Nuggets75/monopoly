@@ -9,7 +9,8 @@
     "typecheck": "tsc --noEmit",
     "test": "node scripts/test.mjs",
     "test:online": "node test/online.mjs",
-    "test:vouchers": "esbuild test/vouchers.ts --bundle --platform=node --format=esm --outfile=dist/test/vouchers.js --log-level=warning && node dist/test/vouchers.js"
+    "test:vouchers": "esbuild test/vouchers.ts --bundle --platform=node --format=esm --outfile=dist/test/vouchers.js --log-level=warning && node dist/test/vouchers.js",
+    "test:rules": "esbuild test/rules.ts --bundle --platform=node --format=esm --outfile=dist/test/rules.js --log-level=warning && node dist/test/rules.js"
   },
   "dependencies": {
     "ws": "^8.18.0"

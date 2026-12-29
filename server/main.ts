@@ -38,7 +38,8 @@ if (rooms.size) console.log(`${rooms.size} saved game(s) loaded`);
 const wrong = new Map<string, number[]>();
 const locked = (ip: string) => (wrong.get(ip) ?? []).filter((t) => Date.now() - t < 6e5).length >= 10;
 const fail = (ip: string) => wrong.set(ip, [...(wrong.get(ip) ?? []).filter((t) => Date.now() - t < 6e5), Date.now()]);
-const ipOf = (r: IncomingMessage) => String(r.headers['x-real-ip'] ?? r.socket.remoteAddress ?? '');
+/** behind a reverse proxy everybody would look like the same address, so ask it who it is */
+const ipOf = (r: IncomingMessage) => String(r.headers['x-real-ip'] ?? String(r.headers['x-forwarded-for'] ?? '').split(',').at(-1)!.trim()) || String(r.socket.remoteAddress ?? '');
 
 // ---------------------------------------------------------------- web pages and the admin's API
 const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.map': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.mp3': 'audio/mpeg', '.md': 'text/plain; charset=utf-8' };
@@ -78,7 +79,9 @@ async function api(req: IncomingMessage, res: ServerResponse, path: string) {
 }
 
 const server = createServer((req, res) => {
-  const path = decodeURIComponent((req.url ?? '/').split('?')[0]);
+  let path: string;
+  try { path = decodeURIComponent((req.url ?? '/').split('?')[0]); } catch { res.writeHead(400).end(); return; } // an address like /% must not stop the server
+  if (path.includes('\0')) { res.writeHead(400).end(); return; }
   if (path === '/health') { res.writeHead(200).end('ok'); return; }
   if (path.startsWith('/api/admin/')) { api(req, res, path.slice(11)).catch((e) => json(res, 400, { error: String(e.message ?? e) })); return; }
   const own = path.match(/^\/api\/piece\/(own-[a-z0-9]+)$/);
@@ -87,7 +90,7 @@ const server = createServer((req, res) => {
   try { if (!file.startsWith(PUBLIC) || !statSync(file).isFile()) throw 0; } catch { if (extname(path)) { res.writeHead(404).end(); return; } file = join(PUBLIC, /^\/admin\/?$/.test(path) ? 'admin.html' : 'index.html'); }
   const hashed = /\.(woff2|bin|mp3)$/.test(file), zip = /\.(js|css|svg|html|bin)$/.test(file) && /\bgzip\b/.test(String(req.headers['accept-encoding'])) && existsSync(file + '.gz');
   res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'cache-control': hashed ? 'public, max-age=604800' : 'no-cache', 'x-content-type-options': 'nosniff', ...(zip ? { 'content-encoding': 'gzip', vary: 'accept-encoding' } : {}) });
-  createReadStream(zip ? file + '.gz' : file).pipe(res);
+  createReadStream(zip ? file + '.gz' : file).on('error', () => res.destroy()).pipe(res);
 });
 
 // ---------------------------------------------------------------- players
@@ -150,7 +153,7 @@ function handle(c: Client, m: C2S) {
     case 'poke': if (r && host) say(r.poke(String(m.id))); break;
     case 'undo': if (r && host) say(r.undo()); break;
     case 'look': { const l = r?.look(c.id, String(m.space)); if (l) c.send({ t: 'look', look: l }); break; }
-    case 'chat': { const s = text(m.text, 300); if (r && s) r.chat(c.id, s); break; }
+    case 'chat': { const s = String(m.text ?? '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 300); /* shown as plain text, so <3 may stay */ if (r && s) r.chat(c.id, s); break; }
   }
 }
 
@@ -160,12 +163,16 @@ wss.on('connection', (ws, req) => {
   clients.add(c);
   if (locked(c.ip)) c.send({ t: 'err', text: 'Too many wrong codes. Try again in ten minutes.' });
   ws.on('pong', () => { c.alive = true; });
-  ws.on('message', (d) => { if (locked(c.ip) && !c.id) return; try { handle(c, JSON.parse(String(d))); } catch (e) { console.error('message:', e); } });
+  ws.on('message', (d) => { if (locked(c.ip) && !c.id) return; let m: any; try { m = JSON.parse(String(d)); } catch { return; } if (!m || typeof m !== 'object') return; try { handle(c, m); } catch (e) { console.error('message:', e); } });
   ws.on('close', () => { clients.delete(c); const r = c.room; c.room = null; if (r) { r.drop(c); if (!r.game) setTimeout(() => { if (!r.game && r.empty) { r.stop(); rooms.delete(r.code); lists(); } }, 60000); } });
   ws.on('error', () => ws.close());
 });
 setInterval(() => { for (const c of clients) { if (!c.alive) { c.ws.terminate(); continue; } c.alive = false; c.ws.ping(); } }, 30000);
 
+// one broken request or a bug in one table must not end the evening for everybody
+server.on('error', (e) => { console.error(e); process.exit(1); });
+process.on('uncaughtException', (e) => console.error('unexpected:', e));
+process.on('unhandledRejection', (e) => console.error('unexpected:', e));
 const stop = () => { for (const r of rooms.values()) r.saveNow(); process.exit(0); };
 process.on('SIGTERM', stop);
 process.on('SIGINT', stop);

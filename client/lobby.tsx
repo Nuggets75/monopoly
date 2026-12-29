@@ -57,6 +57,14 @@ export function Gate() {
   return <main class="home"><Behind /><form class="sheet" onSubmit={(e) => { e.preventDefault(); saveSelf({ access: code, name: self.name || 'Player' }); }}><Logo /><label class="field">Access code<input type="password" value={code} autofocus onInput={(e) => setCode(e.currentTarget.value)} /></label><button class="opt go big"><span class="label">Enter</span></button></form></main>;
 }
 
+/** browsers only have a clipboard on https and localhost. A plain http address needs the old way */
+async function copy(s: string): Promise<boolean> {
+  try { if (navigator.clipboard) { await navigator.clipboard.writeText(s); return true; } } catch { /* not allowed: the old way */ }
+  const t = document.createElement('textarea');
+  t.value = s; t.style.cssText = 'position:fixed;opacity:0';
+  document.body.append(t); t.select();
+  try { return document.execCommand('copy'); } catch { return false; } finally { t.remove(); }
+}
 export function LobbyView() {
   const s = use(), l = s.lobby!, host = l.host === s.me, [tab, setTab] = useState<'rules' | 'cards'>('rules'), [copied, setCopied] = useState(false), c = s.content;
   const set = (o: LobbyOpts) => { l.opts = o; remember.set('opts', JSON.stringify(o)); send({ t: 'opts', opts: o }); };
@@ -64,7 +72,7 @@ export function LobbyView() {
   return <main class="lobby">
     <section class="sheet seats">
       <Logo sub="set up the table" />
-      <div class="code"><span>Code</span><b>{l.code}</b><button onClick={() => { void navigator.clipboard?.writeText(link).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1800); }); }}>{copied ? 'Copied' : 'Copy link'}</button></div>
+      <div class="code"><span>Code</span><b>{l.code}</b><button onClick={() => { void copy(link).then((x) => { if (!x) { prompt('Copy this link', link); return; } setCopied(true); setTimeout(() => setCopied(false), 1800); }); }}>{copied ? 'Copied' : 'Copy link'}</button></div>
       <div class="people">{l.seats.map((p) => <div key={p.id} class={p.online ? '' : 'away'}><Piece token={p.token} color={p.color} size={42} /><span>{p.name}<small>{[p.id === l.host ? 'Host' : '', p.bot ? 'Computer' : '', p.online ? '' : 'away'].filter(Boolean).join(', ')}</small></span>{host && p.id !== s.me && <button onClick={() => send({ t: 'kick', id: p.id })}>Remove</button>}</div>)}</div>
       {host && l.seats.length < 10 && <button class="link" onClick={() => send({ t: 'bot' })}>Add a computer player</button>}
       {host ? <button class="opt go big" disabled={l.seats.length < 2} onClick={() => send({ t: 'start' })}><span class="label">{l.seats.length < 2 ? 'Waiting for players' : 'Start the game'}</span></button> : <p class="hint">{l.seats.find((p) => p.id === l.host)?.name} starts the game.</p>}

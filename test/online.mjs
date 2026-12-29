@@ -2,6 +2,7 @@
 // npm run build && node test/online.mjs
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
+import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import WebSocket from 'ws';
@@ -39,7 +40,7 @@ try {
   ok('a wrong access code keeps you out', a.me.access && !a.me.id && a.errs.length === 1);
   a.ws.close();
   await a.open();
-  a.send({ t: 'create', opts: { rules: { secretCards: true, maxEvents: 3, nonsense: 5 }, off: [] } });
+  a.send({ t: 'create', opts: { rules: { secretCards: true, maxEvents: 3, reactSecs: 2, nonsense: 5 }, off: [] } });
   await sleep(150);
   const code = a.lobby.code;
   ok('a table with changed rules', a.lobby.opts.rules.maxEvents === 3 && !('nonsense' in a.lobby.opts.rules));
@@ -80,6 +81,25 @@ try {
   ok('the same questions after a restart', JSON.stringify(a.s.mine.concat(b.s.mine).map((q) => [q.id, q.kind, q.title])) === asked);
   await play([a, b], 60);
   ok('and the game goes on', true);
+  // a question with a time limit, a restart, and nobody answers: it has to run out by itself
+  for (let i = 0; i < 4000 && !a.s.s.over; i++) {
+    if (a.s.mine.concat(b.s.mine).some((q) => q.secs)) break;
+    for (const p of [a, b]) for (const q of p.s.mine) { if (q.kind === 'debt') a.send({ t: 'act', a: { a: 'tool', tool: 'cash', p: p.me.id, n: q.amount } }); p.send({ t: 'answer', id: q.id, v: pick(q) }); }
+    await sleep(12);
+  }
+  const timed = a.s.mine.concat(b.s.mine).find((q) => q.secs);
+  if (timed) {
+    await down(); await up(); await a.open(code); await b.open(code);
+    const has = () => a.s.mine.concat(b.s.mine).some((q) => q.id === timed.id && q.title === timed.title);
+    ok('a question with a time limit survives a restart', has());
+    await sleep(timed.secs * 1000 + 3400);
+    ok('and its time still runs out', !has());
+  } else console.log('--   no question with a time limit came up');
+  const junk = (s) => new Promise((r) => { const x = connect(PORT, '127.0.0.1', () => { x.write(s); setTimeout(() => { x.destroy(); r(); }, 40); }); x.on('error', () => r()); });
+  for (const u of ['/%', '/%00', '/%E0%A4%A', '/../../etc/passwd', '/api/admin/%', '/ws', '*']) await junk(`GET ${u} HTTP/1.1\r\nHost: x\r\n\r\n`);
+  for (const s of ['{', 'null', '5', '{"t":"act","a":null}', '{"t":"act","a":{"a":"offer","to":{},"give":5}}', '{"t":"answer","id":{},"v":{}}', '{"t":"opts","opts":7}']) a.ws.send(s);
+  await sleep(150);
+  ok('broken requests do not stop the server', (await fetch(`http://127.0.0.1:${PORT}/health`)).ok && a.ws.readyState === 1);
   const api = (path, code2, body) => fetch(`http://127.0.0.1:${PORT}/api/admin/${path}`, { method: body ? 'POST' : 'GET', headers: { 'x-admin-code': code2 }, body: body && JSON.stringify(body) });
   ok('the admin page needs its code', (await api('content', 'nope')).status === 401);
   const c = (await (await api('content', 'boss')).json()).content;

@@ -227,12 +227,7 @@ export class Room {
   private push(fresh = false) {
     const g = this.game!;
     this.at = Date.now();
-    const open = new Set(g.open.filter((q) => !g.answered(q.id)).map((q) => q.id));
-    for (const [id, t] of this.timers) if (!open.has(id) || fresh) { clearTimeout(t.t); this.timers.delete(id); }
-    for (const q of g.open) if (q.secs && open.has(q.id) && !this.timers.has(q.id)) {
-      const ms = q.secs * 1000 + 3000;
-      this.timers.set(q.id, { until: Date.now() + ms, t: setTimeout(() => { this.timers.delete(q.id); this.answer(q.p, q.id, q.def); }, ms) });
-    }
+    this.clocks(fresh);
     const ev = g.ev;
     g.ev = [];
     for (const e of ev) if (e.t === 'log') this.logs.push({ text: e.text, p: e.p, tone: e.tone, only: e.only, but: e.but });
@@ -240,6 +235,18 @@ export class Room {
     this.state(ev, undefined, fresh);
     this.bots(ev);
     this.save();
+  }
+  /** starts the time limit of new questions, true if there was one */
+  private clocks(fresh = false): boolean {
+    const g = this.game!, open = new Set(g.open.filter((q) => !g.answered(q.id)).map((q) => q.id));
+    let started = false;
+    for (const [id, t] of this.timers) if (!open.has(id) || fresh) { clearTimeout(t.t); this.timers.delete(id); }
+    for (const q of g.open) if (q.secs && open.has(q.id) && !this.timers.has(q.id)) {
+      const ms = q.secs * 1000 + 3000;
+      this.timers.set(q.id, { until: Date.now() + ms, t: setTimeout(() => { this.timers.delete(q.id); this.answer(q.p, q.id, q.def); }, ms) });
+      started = true;
+    }
+    return started;
   }
   private bots(ev: Ev[]) {
     if (this.botTimer) return;
@@ -267,7 +274,8 @@ export class Room {
     if (err) { const i = b.journal.indexOf(e); if (i >= 0) b.journal.splice(i, 1); }
     return err;
   }
-  wake() { if (this.game) this.bots([]); }
+  /** somebody is at the table (again): after a restart of the server the time limits have to start again too */
+  wake() { if (!this.game) return; if (this.clocks()) this.state([]); this.bots([]); }
 
   /** new content from the admin panel, from the next turn on */
   refit(c: Content) { if (this.game) this.next = withOpts(c, this.opts); }

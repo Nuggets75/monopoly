@@ -637,7 +637,7 @@ export class Game {
       } else o.push({ id: 'end', label: 'End turn', tone: 'go' });
       for (const h of p.hand) {
         const c = this.card(h.id);
-        if (c.use === 'turn' || (c.use === 'court' && p.court.length) || (before && c.use === 'preroll' && !this.t.loaded)) o.push(this.cardOpt(h.deck, h.id, 'c' + h.uid));
+        if (c.use === 'turn' || (c.use === 'court' && this.courtHelp(p, c)) || (before && c.use === 'preroll' && !this.t.loaded)) o.push(this.cardOpt(h.deck, h.id, 'c' + h.uid));
       }
       const emp = (op: string, sub: string, ok = true) => { if (ok) for (const e of this.emps(p, op)) { const n = this.salary(p, e); o.push({ ...this.cardOpt('emp', e.c.id, 'e' + e.h.uid), sub: n ? `${sub} (${usd(n)})` : sub, off: p.cash < n }); } };
       if (before) { emp('fewerDice', 'Roll one white die less', !this.t.fewer); emp('extraDie', 'Roll one more die', !this.t.extra); }
@@ -1765,6 +1765,8 @@ export class Game {
       if (p.out) return;
     }
   }
+  /** can this card do something about the court fees? Some only work on fees that came with a card */
+  courtHelp(p: Player, c: Card) { return c.fx.some((f) => (f.op === 'courtClear' && f.scope === 'all' ? p.court.length > 0 : p.court.some((x) => x.card))); }
   bail(p: Player) { return this.emps(p, 'noBail').length ? 0 : this.R('bail') + this.others(p).reduce((a, q) => a + this.empN(q, 'bailPlus'), 0); }
   *jailTurn(p: Player): Gen {
     const last = p.jail >= this.R('jailTurns');
@@ -1774,7 +1776,7 @@ export class Game {
         { id: 'roll', label: 'Roll for doubles', sub: last ? `Last try, then ${usd(total)} is due` : fees ? `Doubles save the bail, not the ${usd(fees)} court fees` : undefined, tone: 'go' },
         { id: 'bail', label: `Pay ${usd(total)}`, sub: `Bail ${usd(bail)}${fees ? ` and court fees ${usd(fees)}` : ''}`, off: p.cash < total },
         ...(out ? [{ ...this.cardOpt(out.deck, out.id, 'card') }] : []),
-        ...(p.court.length ? this.held(p, 'court').map((h) => this.cardOpt(h.deck, h.id, 'h' + h.uid)) : []),
+        ...this.held(p, 'court').filter((h) => this.courtHelp(p, this.card(h.id))).map((h) => this.cardOpt(h.deck, h.id, 'h' + h.uid)),
       ]);
       if (v === 'interrupt') { yield* this.interrupted(p); continue; }
       if (v[0] === 'h') { yield* this.playHeld(p, p.hand.find((h) => 'h' + h.uid === v)!); continue; }
