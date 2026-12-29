@@ -243,7 +243,7 @@ export function Stage({ wide: full }: { /** the table fills the page, everything
           <g class="hits">{geo.cells.map((c) => {
             const id = c.space.id, pick = can?.has(id), here = cell?.key === c.key;
             return <rect key={c.key} data-s={id} class={(pick ? 'pick' + (placing && hold!.aim === id ? ' aim' : '') : can ? 'off' : '') + (here ? ' here' : '') + (s.open === id || open.has(id) ? ' open' : '')} x={-c.w / 2} y={-c.h / 2} width={c.w} height={c.h} transform={`translate(${c.x} ${c.y}) rotate(${c.r})`}
-              onClick={() => click(id)} onPointerMove={(e) => { if (e.pointerType === 'mouse' && !drag.current.size) { const r = box.current!.getBoundingClientRect(); if (hover?.id !== id && view.deeds[id]?.owner) look(id); point(id); setHover({ id, x: e.clientX - r.left, y: e.clientY - r.top }); } }} />;
+              onClick={() => click(id)} onPointerLeave={() => { setHover(null); point(''); }} onPointerMove={(e) => { if (e.pointerType === 'mouse' && !drag.current.size) { const r = box.current!.getBoundingClientRect(); if (hover?.id !== id && view.deeds[id]?.owner) look(id); point(id); setHover({ id, x: e.clientX - r.left, y: e.clientY - r.top }); } }} />;
           })}</g>
           {flat && <Discs geo={geo} view={view} />}
         </svg>
