@@ -187,7 +187,7 @@ const SPECIAL: Space[] = [
   S('payday', 'Pay Day', 'payday', { odd: 300, even: 400 }, 'As you pass: $300 on an odd roll, $400 on an even roll'),
   S('bridgeA', 'London Bridge', 'bridge', undefined, 'As you pass: cross on 7 or more, stay on 6 or less'),
   S('squeeze', 'Squeeze Play', 'squeeze', { mid: 50, near: 100, edge: 200 }, 'Roll two dice, everybody pays you: 5-9 $50, 3/4/10/11 $100, 2/12 $200'),
-  S('bonus', 'Bonus', 'bonus', { pass: 250, land: 300 }, '$250 as you go past, $300 when you land here'),
+  S('bonus', 'Bonus', 'bonus', { pass: 250, land: 300 }, 'Collect $250 as you go past, $300 when you land here, plus a Public Works card'),
   S('roll3A', 'Roll Three', 'roll3', undefined, 'Take a Roll 3 card and roll three dice'),
   S('subwayA', 'Subway', 'subway', undefined, 'Travel to any space next turn'),
   S('investment', 'Investment', 'investment', undefined, 'As you pass collect double your investment (triple when landing) and invest up to $300'),

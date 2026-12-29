@@ -38,6 +38,8 @@ export const RULES: Record<string, RuleDef> = {
   maxVouchers: { group: 'Moving', def: 5, label: 'Travel vouchers a player can hold', help: 'Your house rule 8' },
   bus: { group: 'Moving', def: 'voucher', label: 'Rolling the bus', opts: ['voucher', 'any', 'official'], help: 'Your house rule: use a travel voucher or take a new one. Official: take one or go to the next card space, using a voucher before that is extra' },
   combine: { group: 'Moving', def: 'steps', label: 'Combined travel vouchers', opts: ['steps', 'sum'], help: 'Your house rule: one after the other, every space counts. Official: added up, only the last space counts' },
+  railVoucher: { group: 'Moving', def: false, label: 'Landing on a railroad gives a travel voucher', help: 'Your house rule: no. Official: yes, when the dice take you there' },
+  bonusWorks: { group: 'Moving', def: true, label: 'Bonus also gives a Public Works card', help: 'Your house rule, like GO and Cruise' },
   transitFare: { group: 'Moving', def: 50, label: 'Travelling from cabs, harbors, airports: to the owner' },
   transitFareOwn: { group: 'Moving', def: 20, label: 'The same as the owner: to the Pool' },
   payReverse: { group: 'Moving', def: true, label: 'Pay corners also pay when moving backwards' },

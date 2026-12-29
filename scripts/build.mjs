@@ -20,7 +20,7 @@ cpSync(join(root, 'client/sounds'), join(pub, 'sounds'), { recursive: true });
 await build({ entryPoints: [join(root, 'tokens/build.ts')], bundle: true, platform: 'node', format: 'esm', target: 'node22', outfile: join(out, 'tokens.mjs'), logLevel: 'warning' });
 execFileSync(process.execPath, [join(out, 'tokens.mjs'), join(pub, 'pieces')], { stdio: 'inherit' });
 const font = (pkg, name) => cpSync(join(root, 'node_modules/@fontsource', pkg, 'files', `${name}.woff2`), join(pub, 'fonts', `${name}.woff2`));
-for (const w of [400, 500, 600, 700]) { font('jost', `jost-latin-${w}-normal`); font('jost', `jost-latin-ext-${w}-normal`); }
+for (const w of [400, 500, 600, 700, 900]) { font('jost', `jost-latin-${w}-normal`); font('jost', `jost-latin-ext-${w}-normal`); }
 font('passion-one', 'passion-one-latin-400-normal');
 font('yellowtail', 'yellowtail-latin-400-normal');
 await build({ entryPoints: [join(root, 'server/main.ts')], bundle: true, platform: 'node', format: 'esm', target: 'node22', external: ['ws'], define: { __BUILD__: BUILD }, outfile: join(out, 'server.js'), sourcemap: true, logLevel: 'warning' });

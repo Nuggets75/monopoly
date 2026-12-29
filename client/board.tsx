@@ -25,9 +25,9 @@ function Text({ s, x = 0, y, w, size, weight = 500, fill = INK, font, up = true,
 const Pic = ({ id, y, s, x = 0, tint, r = 0 }: { id: string; x?: number; y: number; s: number; tint?: string; r?: number }) => (id ? <use href={`#i-${id}`} x={x - s / 2} y={y - s / 2} width={s} height={s} style={{ color: tint ?? INK }} transform={r ? `rotate(${r} ${x} ${y})` : undefined} /> : null);
 const Arrow = ({ w, h, c = '#d8171e' }: { w: number; h: number; c?: string }) => <path d={`M${-w / 2} 0l${h * 0.9} ${-h / 2}v${h * 0.3}h${w - h * 1.8}v${-h * 0.3}l${h * 0.9} ${h / 2}l${-h * 0.9} ${h / 2}v${-h * 0.3}h${-(w - h * 1.8)}v${h * 0.3}z`} fill={c} stroke={INK} stroke-width="1.6" stroke-linejoin="round" />;
 /** big outlined words on corners */
-const Word = ({ s, y, size, fill, w, x = 0, r = 0, font = 'Jost', weight = 700, sw }: { s: string; y: number; size: number; fill: string; w: number; x?: number; r?: number; font?: string; weight?: number; sw?: number }) => {
-  const z = Math.min(size, w / (s.length * 0.62));
-  return <text x={x} y={y + z * 0.35} font-size={z} font-family={font} font-weight={weight} text-anchor="middle" fill={fill} stroke={INK} stroke-width={sw ?? z * 0.1} paint-order="stroke" stroke-linejoin="round" transform={r ? `rotate(${r} ${x} ${y})` : undefined}>{s}</text>;
+const Word = ({ s, y, size, fill, w, x = 0, r = 0, font = 'Jost', weight = 900, sw }: { s: string; y: number; size: number; fill: string; w: number; x?: number; r?: number; font?: string; weight?: number; sw?: number }) => {
+  const z = Math.min(size, w / (s.length * 0.66));
+  return <text x={x} y={y + z * 0.35} font-size={z} font-family={font} font-weight={weight} text-anchor="middle" fill={fill} stroke={INK} stroke-width={sw ?? z * 0.07} paint-order="stroke" stroke-linejoin="round" transform={r ? `rotate(${r} ${x} ${y})` : undefined}>{s}</text>;
 };
 
 /** text on the diagonal of a corner space: every line may be as wide as the space is there */
@@ -38,26 +38,27 @@ function Dia({ s, y, size, weight = 500, fill = INK, max = 200 }: { s: string; y
 }
 
 /** the inside of a corner space, drawn on the diagonal */
-function Corner({ cell }: { cell: Cell }) {
+function Corner({ cell, works }: { cell: Cell; works: boolean }) {
   const { space: s, h: d } = cell, u = d / 180, v = s.v ?? {}, t = s.type;
   const wrap = (kids: ComponentChildren) => <g transform={`rotate(-45) scale(${u})`}>{kids}</g>;
   const small = (y: number, size = 11.5, max = 200) => (s.text ? <Dia s={s.text} y={y} size={size} max={max} /> : null);
   switch (t) {
-    case 'go': return <><g transform={`rotate(-45) scale(${u})`}><Dia s={`Collect ${usd(+v.pass)} salary as you pass`} y={-82} size={12} /><Word s="GO" y={8} size={78} fill="#d8171e" w={130} font="Passion One" weight={400} sw={8} /><Pic id="works" x={0} y={57} s={26} /></g><g transform={`translate(0 ${d * 0.385})`}><path d={`M${-d * 0.42} 0l${d * 0.12} ${-d * 0.06}v${d * 0.035}h${d * 0.56}l${d * 0.05} ${-d * 0.035}h${d * 0.1}l${-d * 0.05} ${d * 0.06}l${d * 0.05} ${d * 0.06}h${-d * 0.1}l${-d * 0.05} ${-d * 0.035}h${-d * 0.56}v${d * 0.035}z`} fill="#d8171e" stroke={INK} stroke-width="2.2" stroke-linejoin="round" /></g></>;
+    case 'go': return <><g transform={`rotate(-45) scale(${u})`}><Dia s={`Collect ${usd(+v.pass)} salary as you pass`} y={-82} size={12} /><Word s="GO" y={2} size={76} fill="#d8171e" w={130} sw={4} /><Pic id="works" x={0} y={50} s={30} /></g><g transform={`translate(0 ${d * 0.385})`}><path d={`M${-d * 0.42} 0l${d * 0.12} ${-d * 0.06}v${d * 0.035}h${d * 0.56}l${d * 0.05} ${-d * 0.035}h${d * 0.1}l${-d * 0.05} ${d * 0.06}l${d * 0.05} ${d * 0.06}h${-d * 0.1}l${-d * 0.05} ${-d * 0.035}h${-d * 0.56}v${d * 0.035}z`} fill="#d8171e" stroke={INK} stroke-width="2.2" stroke-linejoin="round" /></g></>;
     case 'jail': return <g transform={`scale(${u})`}><g transform="translate(22 -22) scale(1.36)"><Pic id="jail" y={0} s={96} /></g><Text s="Just" x={-68} y={-10} w={40} size={14} /><Text s="Visiting" x={14} y={64} w={100} size={15} /></g>;
     case 'gotojail': return wrap(<><Dia s="Go to" y={-80} size={22} weight={600} /><Pic id="police" y={0} s={92} /><Dia s="Jail" y={56} size={24} weight={600} /></>);
     case 'stock': return <g transform={`scale(${u})`}><Word s="EXCHANGE" y={-70} size={25} fill="#e01f26" w={150} /><Word s="STOCK" x={-70} y={16} r={-90} size={25} fill="#e01f26" w={120} /><g transform="translate(16 14) rotate(-45)"><rect x="-56" y="-26" width="112" height="60" fill="#fff" stroke={INK} stroke-width="2.4" />{['American Motors', 'United Railways', 'General Radio', 'National Utilities', 'Allied Steamships', 'Motion Pictures'].map((n, i) => <><text x="-51" y={-16 + i * 9} font-size="7.6" font-weight="600">{n}</text><text x="51" y={-16 + i * 9} font-size="7.6" font-weight="700" text-anchor="end">${150 - i * 10}</text></>)}</g><Text s="List of securities" x={-20} y={-46} w={96} size={10.5} weight={700} /><Pic id="dollar" x={64} y={66} s={30} r={-45} /></g>;
-    case 'payday': return wrap(<><Pic id="register" y={-74} s={48} /><Word s="PAY DAY" y={-22} size={43} fill="#ffc91f" w={165} sw={5} /><Dia s={`As you pass, collect ${usd(+v.odd)} if you rolled odd or ${usd(+v.even)} if you rolled even`} y={8} size={12} max={150} /></>);
+    case 'payday': return wrap(<><Pic id="register" y={-74} s={48} /><Word s="PAY DAY" y={-22} size={40} fill="#e2ac2c" w={170} /><Dia s={`As you pass, collect ${usd(+v.odd)} if you rolled odd or ${usd(+v.even)} if you rolled even`} y={8} size={12} max={150} /></>);
     case 'bridge': return wrap(<><Dia s="London" y={-91} size={17} weight={600} /><Dia s="Bridge" y={-72} size={17} weight={600} /><Pic id="bridge" y={-2} s={96} />{small(47, 11)}</>);
     case 'tunnel': return wrap(<><Dia s="Holland" y={-87} size={17} weight={600} /><Dia s="Tunnel" y={-68} size={17} weight={600} /><Pic id="tunnel" y={1} s={92} />{small(55, 11.5)}</>);
-    case 'subway': return wrap(<><Pic id="subway" y={-50} s={78} /><Word s="SUBWAY" y={10} size={40} fill="#f07c1f" w={175} sw={5} />{small(38, 13.5, 110)}</>);
+    case 'subway': return wrap(<><Pic id="subway" y={-50} s={78} /><Word s="SUBWAY" y={12} size={40} fill="#e07b22" w={172} />{small(38, 13.5, 110)}</>);
     case 'global': return wrap(<><Dia s="Global" y={-89} size={20} weight={700} fill="#6b2fb0" /><Dia s="Event" y={-68} size={20} weight={700} fill="#6b2fb0" /><Pic id="globe" y={-4} s={82} />{small(46, 12.5)}</>);
-    case 'cruise': return <><g transform={`rotate(-45) scale(${u})`}><Pic id="helm" y={-68} s={50} /><Word s="CRUISE" y={-14} size={42} fill="#f79421" w={150} sw={5} /><Dia s={`As you pass collect ${usd(+v.high)} on 10 or more, ${usd(+v.mid)} on 6 to 9, ${usd(+v.low)} on 5 or less`} y={14} size={12} max={140} /></g><Pic id="works" x={d * 0.38} y={-d * 0.38} s={d * 0.13} /></>;
-    case 'investment': return wrap(<><Dia s="As you pass collect double your investment, triple if you land here, and invest up to $300" y={-90} size={11.5} /><Word s="INVESTMENT" y={8} size={33} fill="#3322d8" w={205} sw={2.5} /><Pic id="chart" y={62} s={56} /></>);
+    case 'cruise': return <><g transform={`rotate(-45) scale(${u})`}><Pic id="helm" y={-68} s={50} /><Word s="CRUISE" y={-14} size={40} fill="#e98a1f" w={155} /><Dia s={`As you pass collect ${usd(+v.high)} on 10 or more, ${usd(+v.mid)} on 6 to 9, ${usd(+v.low)} on 5 or less`} y={14} size={12} max={140} /></g><Pic id="works" x={d * 0.38} y={-d * 0.38} s={d * 0.13} /></>;
+    case 'investment': return wrap(<><Dia s="As you pass collect double your investment, triple if you land here, and invest up to $300" y={-90} size={11.5} /><Word s="INVESTMENT" y={8} size={30} fill="#2f2aa8" w={206} sw={1.6} /><Pic id="chart" y={62} s={56} /></>);
     case 'employee': return wrap(<><Dia s="Draw an" y={-80} size={18} weight={600} /><Pic id="emp" y={-8} s={92} /><Dia s="Employee card" y={46} size={14} weight={600} /></>);
-    case 'squeeze': return wrap(<><Pic id="dice2" y={-72} s={54} /><Text s="Squeeze" y={-44} w={120} size={24} weight={500} /><Word s="PLAY" y={-3} size={44} fill="#a0357e" w={150} sw={5} /><Table rows={[['5 to 9', `$${v.mid}`], ['3, 4, 10, 11', `$${v.near}`], ['2 or 12', `$${v.edge}`]]} y={23} head="Collect from each player" /></>);
-    case 'roll3': return wrap(<><Pic id="dice3" y={-70} s={56} /><g transform="translate(0 -16)"><Text s="Roll" x={-48} y={-10} w={60} size={24} weight={600} /><Word s="3" y={2} size={58} fill="#2f56b5" w={60} font="Passion One" weight={400} sw={5} /><Text s="Three" x={54} y={-10} w={74} size={24} weight={600} /></g><Table rows={[['1 number', '$50'], ['2 numbers', '$200'], ['3 numbers', '$1000+']]} y={20} head="Matching numbers win" /></>);
-    case 'bonus': return wrap(<><Pic id="dollar" y={0} s={138} /><Word s="BONUS" y={0} size={50} fill="#fff" w={185} sw={7} /><Dia s={`${usd(+v.pass)} as you go past`} y={-98} size={10.5} weight={600} /><Dia s={`${usd(+v.land)} when you land here`} y={70} size={10.5} weight={600} /></>);
+    case 'squeeze': return wrap(<><Pic id="dice2" y={-72} s={54} /><Text s="Squeeze" y={-44} w={120} size={24} weight={500} /><Word s="PLAY" y={-3} size={44} fill="#8a2a6c" w={150} /><Table rows={[['5 to 9', `$${v.mid}`], ['3, 4, 10, 11', `$${v.near}`], ['2 or 12', `$${v.edge}`]]} y={23} head="Collect from each player" /></>);
+    case 'roll3': return wrap(<><Pic id="dice3" y={-70} s={56} /><g transform="translate(0 -16)"><Text s="Roll" x={-48} y={-10} w={60} size={24} weight={600} /><Word s="3" y={2} size={58} fill="#2f56b5" w={60} sw={3} /><Text s="Three" x={54} y={-10} w={74} size={24} weight={600} /></g><Table rows={[['1 number', '$50'], ['2 numbers', '$200'], ['3 numbers', '$1000+']]} y={20} head="Matching numbers win" /></>);
+    case 'bonus': { const line = (x: number, y: number, n: number, what: string) => <text text-anchor="middle"><tspan x={x} y={y} font-weight="900" font-size="25">{usd(n)}</tspan><tspan x={x} y={y + 11.5} font-weight="600" font-size="10">{what}</tspan></text>;
+      return wrap(<><Pic id="dollar" y={0} s={214} />{line(7, -50, +v.pass, 'AS YOU GO PAST')}{line(-6, 54, +v.land, 'WHEN YOU LAND')}<Word s="BONUS" y={0} size={54} fill="#fff" w={190} weight={700} sw={4.5} />{works && <Pic id="works" x={-66} y={36} s={29} />}</>); }
   }
   return wrap(<><Dia s={s.name} y={-80} size={17} weight={600} /><Pic id={spaceIcon(t, s.icon, v.deck)} y={0} s={80} tint={v.tint as string} />{small(48, 11)}</>);
 }
@@ -69,12 +70,14 @@ function Note({ s, w, bottom, size }: { s: string; w: number; bottom: number; si
   while (z > size * 0.55 && lines(s, w, z).length > 4) z *= 0.94;
   return <Text s={s} y={bottom - lines(s, w, z).length * z * 1.16} w={w} size={z} />;
 }
+/** broad pictures get the whole width of a space */
+const WIDE = new Set(['harbor', 'cab', 'airport']);
 /** one space as printed on the board */
-export function Face({ cell, groups }: { cell: Cell; groups: Map<string, { color: string; ink?: string }> }) {
+export function Face({ cell, groups, works }: { cell: Cell; groups: Map<string, { color: string; ink?: string }>; /** the Bonus corner gives a Public Works card */ works?: boolean }) {
   const { space: s, w, h } = cell, top = -h / 2, v = s.v ?? {}, big = Math.min(w / 93, h / 180), fs = 13.2 * big, price = s.price !== undefined ? `PRICE ${usd(s.price)}` : '';
   const bar = h * 0.172, pw = w * 0.88;
   let inside: ComponentChildren;
-  if (cell.corner) inside = <Corner cell={cell} />;
+  if (cell.corner) inside = <Corner cell={cell} works={!!works} />;
   else if (cell.station && cell.inner) inside = <Station cell={cell} />;
   else if (s.type === 'prop') inside = <>
     <rect x={-w / 2} y={top} width={w} height={bar} fill={groups.get(s.group ?? '')?.color ?? '#ccc'} stroke={INK} stroke-width="2.4" />
@@ -88,7 +91,7 @@ export function Face({ cell, groups }: { cell: Cell; groups: Map<string, { color
       <Text s={s.name} y={top + h * 0.06} w={pw} size={taxes ? fs * 1.35 : fs} weight={taxes ? 600 : 500} />
       {taxes ? <path d={`M0 ${-6 * big}l${5 * big} ${7 * big}l${-5 * big} ${7 * big}l${-5 * big} ${-7 * big}z`} /> : s.type === 'draw' && v.deck !== 'cc' && v.deck !== 'shady'
         ? <Pic id={icon} y={h * 0.09} s={Math.min(w * 1.02, h * 0.62)} tint={v.tint as string} />
-        : <Pic id={icon} y={top + h * (0.06 + 0.075 * nameLines) + (note ? h * 0.24 : h * 0.29)} s={Math.min(w * 0.72, h * (note ? 0.4 : 0.44))} tint={v.tint as string} />}
+        : <Pic id={icon} y={top + h * (0.06 + 0.075 * nameLines) + (note ? h * 0.24 : h * 0.29)} s={WIDE.has(icon) ? w * 0.95 : Math.min(w * 0.76, h * (note ? 0.4 : 0.46))} tint={v.tint as string} />}
       {note && <Note s={note} w={pw * 1.03} bottom={h / 2 - h * 0.045} size={fs * 0.84} />}
     </>;
   }
@@ -145,7 +148,7 @@ export const Boards = memo(function Boards({ geo, content }: { geo: Geo; content
         <Center b={b} x={off + SIZE / 2} size={hole.size} />
       </g>;
     })}
-    {[...geo.cells].sort((a, b) => Number(a.station && a.inner) - Number(b.station && b.inner)).map((c) => <Face key={c.key} cell={c} groups={groups} />)}
+    {[...geo.cells].sort((a, b) => Number(a.station && a.inner) - Number(b.station && b.inner)).map((c) => <Face key={c.key} cell={c} groups={groups} works={content.rules.bonusWorks === true} />)}
   </g>;
 });
 /** the piles in the middle */

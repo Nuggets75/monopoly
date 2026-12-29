@@ -624,7 +624,7 @@ export class Game {
         if (p.subway) o.push({ id: 'subway', label: 'Take the subway', sub: 'Move directly to any space', tone: 'go' });
         o.push({ id: 'roll', label: 'Roll the dice', tone: 'go' });
         const cost = this.eventSum('voucherCost', 'amount', p);
-        if (!this.t.vouchers && !this.event('noVouchers', p)) for (const h of p.vouchers) o.push({ ...this.cardOpt('travel', h.id, 'v' + h.uid), sub: `instead of rolling${cost ? `, costs ${usd(cost)}` : ''}`, off: p.cash < cost });
+        if (!this.t.vouchers && !this.event('noVouchers', p)) for (const h of p.vouchers) o.push({ ...this.cardOpt('travel', h.id, 'v' + h.uid), sub: `Instead of rolling${cost ? `, costs ${usd(cost)}` : ''}`, off: p.cash < cost });
       } else o.push({ id: 'end', label: 'End turn', tone: 'go' });
       for (const h of p.hand) {
         const c = this.card(h.id);
@@ -1078,7 +1078,7 @@ export class Game {
     if (x.type === 'payday') n = m.max ? Math.max(+v.odd, +v.even) : m.odd ? +v.odd : +v.even;
     if (x.type === 'cruise') n = m.max ? Math.max(+v.high, +v.mid, +v.low) : roll >= 10 ? +v.high : roll >= 6 ? +v.mid : +v.low;
     this.gain(p, n + extra + this.eventSum('payMore', 'amount', p), x.name);
-    if (x.type === 'go' || x.type === 'cruise') {
+    if (x.type === 'go' || x.type === 'cruise' || (x.type === 'bonus' && this.yes('bonusWorks'))) {
       yield* this.drawTo(p, 'works', 1, x.name);
       for (const e of this.emps(p, 'worksPlus')) if (this.s.piles.works.draw.length && (yield* this.useEmp(p, e, 'Draw one more Public Works card?'))) yield* this.drawTo(p, 'works', 1, e.c.title);
     }
@@ -1243,8 +1243,8 @@ export class Game {
 
   *property(p: Player, x: Space, m: Move): Gen {
     const d = this.s.deeds[x.id];
-    // a railroad reached with the dice gives a travel voucher
-    if (x.type === 'rail' && m.how === 'roll') yield* this.drawTo(p, 'travel', 1, x.name);
+    // rulebook: a railroad reached with the dice gives a travel voucher
+    if (x.type === 'rail' && m.how === 'roll' && this.yes('railVoucher')) yield* this.drawTo(p, 'travel', 1, x.name);
     if (!d.owner) { if (!m.noBuy) yield* this.offer(p, x, m); return; }
     const mine = d.owner === p.id, owner = this.P(d.owner);
     if (d.mort) { this.log(`${x.name} is mortgaged: no rent`, p); return; }

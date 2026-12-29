@@ -43,7 +43,7 @@ export function RulesDialog({ close }: { close: () => void }) {
   const s = use(), [tab, setTab] = useState<'rules' | 'cards'>('rules'), c = s.content!;
   return <div class="veil" onClick={(e) => { if (e.target === e.currentTarget) close(); }}><div class="dialog rules" role="dialog" aria-label="Rules and cards">
     <header><h2>Rules and cards</h2><nav class="tabs"><button class={tab === 'rules' ? 'on' : ''} onClick={() => setTab('rules')}>Rules of this game</button><button class={tab === 'cards' ? 'on' : ''} onClick={() => setTab('cards')}>All cards</button></nav><button class="x" aria-label="Close" onClick={close}>x</button></header>
-    <div class="scroll">{tab === 'rules' ? <RuleForm rules={c.rules} base={c.rules} /> : <CardSwitches content={c} off={[]} />}</div>
+    <div class="scroll">{tab === 'rules' ? <><RuleForm rules={c.rules} base={c.rules} /><p class="hint credits">Many of the symbols are by Lorc, Delapouite and others from <a href="https://game-icons.net" target="_blank" rel="noreferrer">game-icons.net</a> (<a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noreferrer">CC BY 3.0</a>, changed), others from Openclipart.</p></> : <CardSwitches content={c} off={[]} />}</div>
   </div></div>;
 }
 

@@ -1,6 +1,7 @@
 @font-face{font-family:Jost;font-weight:400;font-display:swap;src:url(/fonts/jost-latin-400-normal.woff2) format("woff2")}
 @font-face{font-family:Jost;font-weight:500;font-display:swap;src:url(/fonts/jost-latin-500-normal.woff2) format("woff2")}
 @font-face{font-family:Jost;font-weight:600;font-display:swap;src:url(/fonts/jost-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:Jost;font-weight:900;font-display:swap;src:url(/fonts/jost-latin-900-normal.woff2) format("woff2")}
 @font-face{font-family:Jost;font-weight:700;font-display:swap;src:url(/fonts/jost-latin-700-normal.woff2) format("woff2")}
 @font-face{font-family:Jost;font-weight:400 500;font-display:swap;src:url(/fonts/jost-latin-ext-500-normal.woff2) format("woff2");unicode-range:U+0100-02BA,U+1E00-1E9F}
 @font-face{font-family:"Passion One";font-weight:400;font-display:swap;src:url(/fonts/passion-one-latin-400-normal.woff2) format("woff2")}
@@ -183,6 +184,7 @@ option{background:#1d110c;color:var(--ivory)}
 .rule :disabled{opacity:1}
 .switch{appearance:none;width:42px!important;height:23px!important;border:1px solid #7a5640;border-radius:12px;background:#130b07;position:relative;cursor:pointer;flex:none;transition:background .15s}.switch:after{content:"";position:absolute;left:2px;top:2px;width:17px;height:17px;border-radius:50%;background:#8a7863;transition:left .15s,background .15s}.switch:checked{background:#5a4320;border-color:var(--brass)}.switch:checked:after{left:21px;background:var(--brass2)}
 .decks{display:flex;flex-wrap:wrap;gap:5px;justify-content:flex-end}.decks .chip{font-size:13px;padding:2px 10px;cursor:pointer}.decks .chip input{display:none}
+.credits{margin-top:22px;font-size:13px}.credits a{text-decoration:underline}
 .sounds{max-width:1080px}.sounds .what{flex:0 0 230px}.sounds .how{flex:1;max-width:none;flex-wrap:wrap;justify-content:flex-start;gap:6px}.sounds .chip{padding:5px 13px;cursor:pointer}.sounds .chip:hover{color:var(--ivory)}
 .ruleform .foldhead{margin-top:13px;font-size:16px}
 .switches{display:grid;gap:13px}.decknav{display:flex;flex-wrap:wrap;gap:6px}.decknav button{border:1px solid var(--edge);border-radius:3px;padding:4px 12px 5px;background:#20120c}.decknav .script{display:block;font-size:18px;line-height:1.2}.decknav small{color:var(--dim);font-size:12.5px}.decknav button:hover{border-color:#7a5640}.decknav button.on{border-color:var(--brass);background:#4b3224}.decknav button.on .script{color:var(--brass2)}

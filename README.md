@@ -51,3 +51,5 @@ where the game was played. The files go to the server's volume, not into this re
   out in `server/fx.ts`.
 
 The sounds are public domain recordings (CC0), see [client/sounds/CREDITS.md](client/sounds/CREDITS.md). Which one is played for what is set in the admin panel under Sounds.
+
+Where the symbols on the board come from: [ART.md](ART.md).
