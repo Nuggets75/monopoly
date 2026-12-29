@@ -7,7 +7,7 @@ export interface Pawn { id: string; token: string; color: string; x: number; y: 
 export interface Building { key: string; kind: 'house' | 'hotel' | 'tower' | 'works' | 'station'; x: number; y: number; r: number; s: number; color: string }
 /** a deck or a single card: n cards of w x h, the picture lies on top */
 export interface Pile { key: string; x: number; y: number; r: number; w: number; h: number; n: number; top: HTMLCanvasElement }
-const D = Math.PI / 180, SHEET = 0.3;
+const D = Math.PI / 180, SHEET = 0.3, /** how high a building is held above the board */ HIGH = 70;
 interface Man { sig: string; box: T.Group; lean: T.Group; fig: T.Group; ring: T.Group; from: T.Vector3; to: T.Vector3; t0: number; ms: number; high: number; s0: number; s1: number; drop: number }
 
 /** everything that stands on the board, drawn on a transparent layer exactly over the flat board */
@@ -24,6 +24,10 @@ export class Table3D {
   private tops = new Map<HTMLCanvasElement, T.CanvasTexture>();
   private flights: { m: T.Object3D; from: T.Vector3; to: T.Vector3; r: number; back: boolean; t0: number }[] = [];
   private dice = new Dice(() => this.ask());
+  /** a building in the hand, and one that was let go and waits for the server */
+  private held: { sig: string; g: T.Group; to: T.Vector3; free: boolean; key: string; t: number } | null = null;
+  private put: { g: T.Group; key: string; t0: number; from: number } | null = null;
+  private falls: { g: T.Group; t0: number }[] = [];
   private edge: T.MeshStandardMaterial[] | null = null;
   private now: Cam = { x: 0, y: 0, k: 1, r: 0, t: 0, ox: 0, oy: 0 };
   private w = 1; private h = 1; private asked = false; private mats = new Map<string, T.Material>();
@@ -118,7 +122,8 @@ export class Table3D {
     ring(0.2); ring(2.35);
   }
 
-  buildings(l: Building[]) {
+  /** quick: nothing falls onto the board */
+  buildings(l: Building[], quick: boolean) {
     const keep = new Set(l.map((b) => b.key));
     for (const [k, b] of this.town) if (!keep.has(k)) { this.world.remove(b.g); this.town.delete(k); }
     for (const b of l) {
@@ -131,7 +136,33 @@ export class Table3D {
       g.scale.setScalar(b.s);
       this.world.add(g);
       this.town.set(b.key, { sig, g });
+      if (this.put?.key === b.key) { this.world.remove(this.put.g); this.put = null; }
+      else if (!old && !quick) { g.position.z = HIGH; this.falls.push({ g, t0: performance.now() }); }
     }
+    this.ask();
+  }
+  /** a building hangs on the mouse. free: there is no place for it here */
+  hold(b: Building | null, free = false) {
+    const h = this.held, sig = b ? [b.kind, b.color, b.s, free].join() : '';
+    if (!b) { if (h) { this.world.remove(h.g); this.held = null; this.ask(); } return; }
+    const to = new T.Vector3(b.x, -b.y, free ? HIGH * 1.25 : HIGH * 0.6);
+    if (h && h.sig === sig) { h.to = to; h.key = b.key; h.g.rotation.z = -b.r * D; this.ask(); return; }
+    const g = this.house(b);
+    if (free) g.traverse((q) => { const m = q as T.Mesh; if (m.isMesh) { m.material = (m.material as T.Material).clone(); Object.assign(m.material, { transparent: true, opacity: 0.6 }); } });
+    g.position.copy(h ? h.g.position : to); g.rotation.z = -b.r * D; g.scale.setScalar(b.s * (free ? 1.7 : 1.15));
+    if (h) this.world.remove(h.g);
+    this.world.add(g);
+    this.held = { sig, g, to, free, key: b.key, t: performance.now() };
+    this.ask();
+  }
+  /** lets go of it: it falls onto the space and stays there until the server has built it */
+  release() {
+    const h = this.held;
+    if (!h) return;
+    h.g.position.set(h.to.x, h.to.y, h.g.position.z); h.g.scale.multiplyScalar(1 / 1.15);
+    const mine = (this.put = { g: h.g, key: h.key, t0: performance.now(), from: h.g.position.z });
+    this.held = null;
+    setTimeout(() => { if (this.put === mine) { this.world.remove(mine.g); this.put = null; this.ask(); } }, 4000);
     this.ask();
   }
   /** the cut edges of a deck: thin lines, once for each direction */
@@ -234,6 +265,10 @@ export class Table3D {
       more = true;
       return true;
     });
+    const h = this.held;
+    if (h) { h.g.position.lerp(h.to, 1 - Math.exp(-(Math.min(50, t - h.t) + 1) / 45)); h.t = t; if (h.g.position.distanceTo(h.to) > 0.4) more = true; else h.g.position.copy(h.to); }
+    if (this.put) { const f = Math.min(1, (t - this.put.t0) / 190); this.put.g.position.z = this.put.from * (1 - f * f); if (f < 1) more = true; }
+    this.falls = this.falls.filter((q) => { const f = Math.min(1, (t - q.t0) / 260); q.g.position.z = HIGH * (1 - f * f); if (f < 1) more = true; return f < 1; });
     if (this.dice.frame(t)) more = true;
     this.r.render(this.scene, this.cam);
     if (more) this.ask();

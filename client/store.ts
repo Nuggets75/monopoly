@@ -35,6 +35,8 @@ export const st = {
   open: null as string | null, who: null as string | null, pickSpace: null as ((id: string) => void) | null,
   /** the card of my hand that is held up */
   held: null as number | null,
+  /** the Public Works card that is being placed on the board, and the space it is held over. set: chosen without a mouse, still has to be confirmed */
+  placing: null as { uid: number; aim: string | null; set?: boolean } | null,
   /** the deck whose used cards are looked at */
   pile: null as DeckId | null,
   /** the open deed was clicked here; the camera shall look at this space */
@@ -85,7 +87,7 @@ function receive(m: S2C) {
       if (st.lobby && m.lobby && !st.lobby.playing && m.lobby.playing) sound('shuffle');
       st.lobby = m.lobby;
       if (m.lobby) { want = m.lobby.code; if (location.hash.slice(1) !== want) history.replaceState(null, '', '#' + want); }
-      else { want = ''; st.s = null; st.chat = []; st.log = []; st.feed = []; st.held = null; queue.length = 0; st.mine = []; st.open = st.who = null; history.replaceState(null, '', location.pathname); }
+      else { want = ''; st.s = null; st.chat = []; st.log = []; st.feed = []; st.held = null; st.placing = null; queue.length = 0; st.mine = []; st.open = st.who = null; history.replaceState(null, '', location.pathname); }
       break;
     case 'content': st.content = m.content; setSounds(m.content.rules); st.geo = geometry(m.content); st.looks.clear(); break;
     case 'log': st.log = m.list; st.feed = [...m.list.map((l) => ({ n: ++uid, text: l.text, p: l.p, tone: l.tone })), ...st.feed.filter((l) => l.chat)]; break;

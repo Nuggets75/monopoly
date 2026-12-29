@@ -11,6 +11,8 @@ export const eye = {
   dice: null as { x: number; y: number; size: number; tag?: [number, number] } | null, // tag: a free place right below them
   /** middle, turn and width of a deck on the page */
   deck: (_: string): { x: number; y: number; r: number; w: number } | null => null,
+  /** puts the Public Work I am holding on a space */
+  build: (_: string) => {},
   on: new Set<() => void>(),
 };
 export const seen = (x: number, y: number) => project(eye.cam, eye.w, eye.h, x, y);

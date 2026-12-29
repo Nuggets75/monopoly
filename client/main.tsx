@@ -14,7 +14,7 @@ import { TradeDialog } from './trade.tsx';
 function useSmall() { const q = '(max-width:920px), (max-height:520px)', [on, set] = useState(matchMedia(q).matches); useEffect(() => { const m = matchMedia(q), f = () => set(m.matches); m.addEventListener('change', f); return () => m.removeEventListener('change', f); }, []); return on; }
 function Game() {
   const s = use(), v = s.s!, host = s.lobby?.host === s.me, small = useSmall(), [box, setBox] = useState<'' | 'tools' | 'rules' | 'trade'>(''), [to, setTo] = useState<string | undefined>(), trade = (x?: string) => { setTo(x); setBox('trade'); };
-  useEffect(() => { const f = (e: KeyboardEvent) => { if (e.key === 'Escape') { setBox(''); s.open = null; s.pile = null; s.held = null; s.pickSpace = null; bump(); } }; addEventListener('keydown', f); return () => removeEventListener('keydown', f); }, []);
+  useEffect(() => { const f = (e: KeyboardEvent) => { if (e.key === 'Escape') { setBox(''); s.open = null; s.pile = null; s.held = null; s.pickSpace = null; s.placing = null; bump(); } }; addEventListener('keydown', f); return () => removeEventListener('keydown', f); }, []);
   // after a click the keys belong to the table again, not to the button
   useEffect(() => { const f = (e: MouseEvent) => { if (e.detail > 0) (document.activeElement as HTMLElement | null)?.closest('button')?.blur(); }; addEventListener('click', f); return () => removeEventListener('click', f); }, []);
   const boxes = <>

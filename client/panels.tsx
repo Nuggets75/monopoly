@@ -4,7 +4,7 @@ import type { Content, Held, Opt, Player, Prompt, Space, Trade } from '../shared
 import { DECK_LABEL } from '../shared/schema.ts';
 import { cardOf, DeedCard, GameCard } from './cards.tsx';
 import { Icon, Piece, spaceIcon } from './icons.tsx';
-import { point } from './eye.ts';
+import { eye, point } from './eye.ts';
 import { bump, look, send, st, usd, use } from './store.ts';
 import { TradeText } from './trade.tsx';
 
@@ -218,15 +218,24 @@ function Cards({ p, own }: { p: Player; own: boolean }) {
     {p.court.length > 0 && <div class="cardset"><h4>Court fees, due when leaving jail: {usd(s.s!.extra[p.id]?.court ?? 0)}</h4>{p.court.map((x) => <div class="fee"><span>{x.title}</span><b>{x.per ? 'depends' : usd(x.amount)}</b></div>)}</div>}
     {row('Kept cards', p.hand)}
     {row('Employees', p.emps)}
-    {row('Public Works to build', p.works, (h) => own && s.can && <WorksPlaces h={h} />)}
+    {row('Public Works to build', p.works, (h) => own && <WorksPlaces h={h} list />)}
     {row('Travel vouchers', p.vouchers)}
     {row('Roll 3 cards', p.roll3)}
   </>;
 }
-/** where a Public Works card can be built */
-export function WorksPlaces({ h }: { h: Held }) {
-  const l = st.can?.works[h.uid] ?? [];
-  return <span class="places">{l.map((o) => <button key={o.space} disabled={!!o.err} title={o.err} onPointerEnter={() => point(o.space)} onPointerLeave={() => point('')} onClick={() => { point(''); st.held = null; act({ a: 'works', uid: h.uid, space: o.space }); }}>{spaceOf(o.space)?.name} <b>{usd(o.cost)}</b></button>)}{!l.length && <small>You need a property with the little temple on it.</small>}</span>;
+/** a Public Works card is not built by a button: it is taken to the board and put on a space */
+export function WorksPlaces({ h, list }: { h: Held; /** the board is small: the spaces can be chosen here, too */ list?: boolean }) {
+  const s = st, l = s.can?.works[h.uid] ?? [], ok = l.filter((o) => !o.err), cost = ok.map((o) => o.cost), low = Math.min(...cost), high = Math.max(...cost), cash = playerOf(s.me)?.cash ?? 0, on = s.placing?.uid === h.uid;
+  const why = !s.can ? 'You can build on your own turn.' : !l.length ? 'You need a property with the little temple on it.' : !ok.length ? [...new Set(l.map((o) => `${o.err}.`))].join(' ') : cash < low ? `It costs ${usd(low)}, you have ${usd(cash)}.` : '';
+  if (why) return <span class="places"><small>{why}</small></span>;
+  if (on && list) return <span class="places">{ok.map((o) => <button key={o.space} class={s.placing!.aim === o.space ? 'on' : ''} onClick={() => { s.placing = { uid: h.uid, aim: o.space, set: true }; s.look = o.space; bump(); }}>{spaceOf(o.space)?.name} <b>{usd(o.cost)}</b></button>)}</span>;
+  return <button class="opt go big placeit" onClick={() => { s.held = s.open = null; s.placing = { uid: h.uid, aim: null }; bump(); }}><span class="label">Place it on the board<small>{low === high ? usd(low) : `${usd(low)} to ${usd(high)}`}{ok.length > 1 ? `, ${ok.length} possible spaces` : ''}</small></span></button>;
+}
+/** what to do while a Public Works card is being placed */
+export function PlaceNote() {
+  const s = st, h = s.placing, c = h && cardOf(s.content!, playerOf(s.me)?.works.find((x) => x.uid === h.uid)?.id ?? '')?.card, l = (h && s.can?.works[h.uid]) || [], o = h?.set && h.aim ? l.find((x) => x.space === h.aim) : undefined;
+  if (!h || !c) return null;
+  return <>{o ? <><span><b>{c.title}</b> on {spaceOf(o.space)?.name}?</span><button class="yes" onClick={() => eye.build(o.space)}>Build for {usd(o.cost)}</button></> : <span>Where do you want to build <b>{c.title}</b>? Choose a lit space on the board.</span>}<button onClick={() => { s.placing = null; bump(); }}>Cancel</button></>;
 }
 export function StockRow({ k, p, own }: { k: Content['stocks'][number]; p: Player; own: boolean }) {
   const s = st, idle = !s.mine.length && s.s!.turn !== s.me, n = p.stocks[k.id] ?? 0, on = p.loans[k.id] ?? 0;

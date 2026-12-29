@@ -8,7 +8,7 @@ import { BACK } from './decks.ts';
 import { corners, eye, hint, point, seen, useEye } from './eye.ts';
 import type { Cell } from './geo.ts';
 import { Icon, light, Piece, spaceIcon } from './icons.tsx';
-import { Ask, Chips, playerOf, PropRow, spaceOf, StockRow, Things, TradeNote, Waiting, WorksPlaces } from './panels.tsx';
+import { Ask, Chips, PlaceNote, playerOf, PropRow, spaceOf, StockRow, Things, TradeNote, Waiting, WorksPlaces } from './panels.tsx';
 import { bump, look, remember, send, st, usd, use } from './store.ts';
 import { tidy, Win } from './win.tsx';
 
@@ -114,7 +114,7 @@ export function Moves() {
   if (v.over || !turn) return null;
   return <Win id="do" cls={'do' + (s.mine.length ? ' yours' : '')} at={{ ax: 'r', ay: 'b', x: 12, y: 12, w: innerWidth > 1500 ? 296 : 268 }} head={<><Piece token={turn.token} color={turn.color} size={28} /><b>{turn.id === s.me ? 'Your turn' : `${turn.name}'s turn`}</b></>}>
     {offers.map((t) => <TradeNote key={t.id} t={t} />)}
-    {here.map((q) => <Ask key={q.id} q={q} hand />)}
+    {s.placing && !s.busy && s.can ? <div class="placenote"><PlaceNote /></div> : here.map((q) => <Ask key={q.id} q={q} hand />)}
     {there.map((q) => <button key={q.id} class="there" onClick={() => { s.look = q.space!; bump(); }}><i />{q.kind === 'bid' ? 'Bid on the board' : 'Decide on the board'}<small>{spaceOf(q.space)?.name}</small></button>)}
     {!s.mine.length && <Waiting me={me} turn={turn} />}
   </Win>;
@@ -179,7 +179,7 @@ function Small({ i, y, z, w }: { i: Item; y: number; z: number; w: number }) {
   }
   if (i.stock) return <button class="mini-card share" style={{ ...style, '--c': i.stock.color }} data-card={'s' + i.stock.id} onClick={() => { s.open = null; s.held = s.held === -1 ? null : -1; bump(); }}><span class="strip">{i.stock.name.replace(/ Stock$/, '')}</span><span class="low"><b>{i.stock.n}</b><em>share{i.stock.n > 1 ? 's' : ''}</em></span></button>;
   const h = i.held!, k = cardOf(s.content!, h.id)?.card, use = useOf(h.uid);
-  return <button class={'mini-card cardlet' + (use && !use.o.off ? ' play' : '') + (s.held === h.uid ? ' up' : '')} style={{ ...style, '--c': BACK[h.deck].color }} data-card={h.uid} onClick={() => { s.open = null; s.held = s.held === h.uid ? null : h.uid; bump(); }}>
+  return <button class={'mini-card cardlet' + (use && !use.o.off ? ' play' : '') + (s.held === h.uid || s.placing?.uid === h.uid ? ' up' : '')} style={{ ...style, '--c': BACK[h.deck].color }} data-card={h.uid} onClick={() => { s.open = null; s.placing = null; s.held = s.held === h.uid ? null : h.uid; bump(); }}>
     <span class="strip">{h.deck === 'roll3' && k?.fx[0]?.nums ? String(k.fx[0].nums).split(',').join(' ') : k?.title ?? 'Hidden'}</span><span class="low"><Icon id={BACK[h.deck].icon} size={26} tint={BACK[h.deck].print} /></span>
   </button>;
 }
@@ -244,7 +244,7 @@ function Pop({ id, cell, el, cls, close, children }: { id: string; cell?: Cell; 
 }
 export function Pops() {
   const s = use(), v = s.s!, c = s.content!, me = playerOf(s.me), q = s.mine.find(atSpace), out: ComponentChildren[] = [];
-  if (q) out.push(<Pop key="ask" id={'q' + q.id} cell={cellOf(q.space, me)} cls="yours"><Ask q={q} board /></Pop>);
+  if (q) out.push(<Pop key="ask" id={'q' + q.id} cell={cellOf(q.space, me)} cls="yours"><Ask key={q.id} q={q} board /></Pop>);
   const x = s.open && s.open !== q?.space ? spaceOf(s.open) : null;
   if (x) {
     const d = v.deeds[x.id], here = v.players.filter((p) => !p.out && p.pos === x.id), hand = s.from === 'hand' && d?.owner === s.me;

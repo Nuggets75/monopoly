@@ -12,7 +12,8 @@ import { BACK, backOf, faceOf, spots, type Spot } from './decks.ts';
 import type { DieSpec } from './dice3d.ts';
 import { SIZE, type Cell, type Geo } from './geo.ts';
 import { Piece } from './icons.tsx';
-import { bump, look, remember, ROLL, send, st, usd, use } from './store.ts';
+import { PlaceNote } from './panels.tsx';
+import { bump, look, problem, remember, ROLL, send, st, usd, use } from './store.ts';
 import { Table3D, type Building, type Pile } from './table3d.ts';
 
 type Mode = 'board' | 'close' | 'all' | 'free';
@@ -22,6 +23,11 @@ const Owned = memo(function Owned({ geo, deeds, players, flat }: { geo: Geo; dee
   return <g>{Object.entries(deeds).map(([id, d]) => { const c = geo.bySpace.get(id)?.[0]; return c && (d.owner || d.houses || d.works) ? <Marks key={id} cell={c} d={d} owner={players.find((p) => p.id === d.owner)} flat={flat} /> : null; })}</g>;
 }, (a, b) => a.geo === b.geo && a.deeds === b.deeds && a.flat === b.flat);
 
+/** where Public Works stand on a space */
+function worksOn(cell: Cell, key: string, color: string): Building {
+  const { w, h } = cell, bar = h * 0.172, a = cell.r * Math.PI / 180, lx = w * 0.27, ly = -h / 2 + bar + h * 0.36;
+  return { key, kind: 'works', x: cell.x + lx * Math.cos(a) - ly * Math.sin(a), y: cell.y + lx * Math.sin(a) + ly * Math.cos(a), r: cell.r, s: bar / 31, color };
+}
 /** what is built where, for the 3D layer */
 function town(geo: Geo, v: View, c: Content): Building[] {
   const out: Building[] = [];
@@ -34,7 +40,7 @@ function town(geo: Geo, v: View, c: Content): Building[] {
     if (d.houses > 0 && d.houses < 5) for (let i = 0; i < d.houses; i++) put('h' + i, 'house', (i - (d.houses - 1) / 2) * step, y, k, '#12a13f');
     if (d.houses === 5) put('H', 'hotel', 0, y, s * 1.05, '#e01f26');
     if (d.houses === 6) put('T', 'tower', 0, y, s * 1.05, '#aeb9bf');
-    if (d.works) put('w', 'works', w * 0.27, -h / 2 + bar + h * 0.36, s * 1.0, owner);
+    if (d.works) out.push(worksOn(cell, id + 'w', owner));
     if (d.bldg) put('s', 'station', w * 0.26, -h / 2 + h * 0.36, s * 1.0, owner);
   }
   void c;
@@ -52,9 +58,9 @@ export function Stage({ wide: full }: { /** the table fills the page, everything
   useLayoutEffect(() => { table.current?.size(size.w, size.h); }, [size.w, size.h]);
   const men = standing(geo, view.players), who = men.map((m) => [m.p.id, m.p.token, m.p.color, m.x | 0, m.y | 0, m.s | 0, !!m.p.jail, view.turn === m.p.id].join()).join('|');
   useEffect(() => { table.current?.pawns(men.map((m) => ({ id: m.p.id, token: m.p.token, color: m.p.color, x: m.x, y: m.y, s: m.s, jail: m.p.jail > 0, on: view.turn === m.p.id && !view.over })), !s.busy); }, [who, flat, !!view.over]);
-  useEffect(() => { table.current?.buildings(town(geo, view, s.content!)); }, [view.deeds, geo]);
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, stood = useRef<Geo | null>(null);
+  useEffect(() => { table.current?.buildings(town(geo, view, s.content!), calm || stood.current !== geo); stood.current = geo; }, [view.deeds, geo]);
 
-  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const places = useMemo(() => spots(geo, s.content!), [geo, s.content]), used = (q: Spot) => view.piles[q.deck]?.out ?? [], count = (q: Spot) => (q.kind === 'draw' ? view.piles[q.deck]?.draw ?? 0 : q.kind === 'out' ? used(q).length : view.events[q.slot!] ? 1 : 0);
   /** the card that lies open on a place */
   const shown = (q: Spot) => { const id = q.kind === 'out' ? used(q).at(-1) : q.kind === 'event' ? view.events[q.slot!]?.id : undefined; return id ? cardOf(s.content!, id)?.card : undefined; };
@@ -139,8 +145,9 @@ export function Stage({ wide: full }: { /** the table fills the page, everything
     el.addEventListener('wheel', f, { passive: false });
     return () => el.removeEventListener('wheel', f);
   });
-  const down = (e: PointerEvent) => { if ((e.target as Element).closest('.overlay')) return; drag.current.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (drag.current.size === 1) moved.current = 0; };
+  const down = (e: PointerEvent) => { mouse.current = e.pointerType === 'mouse'; if ((e.target as Element).closest('.overlay')) return; drag.current.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (drag.current.size === 1) moved.current = 0; };
   const move = (e: PointerEvent) => {
+    if (placing && e.pointerType === 'mouse') { mouse.current = true; const r = box.current!.getBoundingClientRect(), el = e.target as Element, id = el.closest('.overlay,.offline') ? undefined : el.getAttribute('data-s'); if (id !== undefined && (!hold!.set || (id && ready.has(id)))) { over3(id, e.clientX - r.left, e.clientY - r.top); aim(id && ready.has(id) ? id : null); } }
     const o = drag.current.get(e.pointerId);
     if (!o) return;
     const n = drag.current.size, r = box.current!.getBoundingClientRect();
@@ -162,10 +169,46 @@ export function Stage({ wide: full }: { /** the table fills the page, everything
   };
   const up = (e: PointerEvent) => { drag.current.delete(e.pointerId); };
 
+  // a Public Works card is in my hand and looks for its place
+  const hold = s.placing, spotsFor = hold && !s.busy ? s.can?.works[hold.uid] : undefined, ready = useMemo(() => new Map((spotsFor ?? []).filter((o) => !o.err).map((o) => [o.space, o])), [spotsFor]), placing = !!spotsFor && ready.size > 0, my = view.players.find((p) => p.id === s.me);
+  const card = placing && my ? cardOf(s.content!, my.works.find((h) => h.uid === hold!.uid)?.id ?? '')?.card : undefined, home = useRef<Cam | null>(null), mouse = useRef(true);
+  const over3 = (id: string | null, x = 0, y = 0) => {
+    const c = id && ready.has(id) ? geo.bySpace.get(id)?.[0] : undefined, t = table.current, some = geo.bySpace.get([...ready.keys()][0])?.[0];
+    if (!t || !some) return;
+    if (c) t.hold(worksOn(c, id + 'w', my!.color)); else if (x || y) { const [a, b] = unproject(cam.current, size.w, size.h, x, y); t.hold({ ...worksOn(some, '', my!.color), x: a, y: b, r: -cam.current.r }, true); } else t.hold(null);
+  };
+  const aim = (id: string | null, set = false) => { if (s.placing && (s.placing.aim !== id || !!s.placing.set !== set)) { s.placing = { ...s.placing, aim: id, set }; bump(); } };
+  const build = (id: string) => {
+    const o = ready.get(id), cash = my?.cash ?? 0;
+    if (!o || !hold) return;
+    if (cash < o.cost) { problem(`It costs ${usd(o.cost)}, you have ${usd(cash)}`); return; }
+    over3(id); table.current?.release();
+    send({ t: 'act', a: { a: 'works', uid: hold.uid, space: id } });
+    s.placing = null; setHover(null); bump();
+  };
+  eye.build = build;
+  useEffect(() => { if (s.placing && !s.busy && !s.can?.works[s.placing.uid]?.some((o) => !o.err)) { s.placing = null; bump(); } });
+  useEffect(() => {
+    if (!placing) { table.current?.hold(null); if (home.current) { fly(home.current); home.current = null; } return; }
+    s.open = null;
+    // the spaces have to be in sight and big enough to hit
+    const l = [...ready.keys()].flatMap((id) => geo.bySpace.get(id)?.[0] ?? []), out = l.some((c) => { const p = project(cam.current, size.w, size.h, c.x, c.y); return p[0] < 12 || p[0] > size.w - 12 || p[1] < head || p[1] > size.h - foot; });
+    if (!l.length || !(out || Math.min(...l.map((c) => Math.min(c.w, c.h))) * cam.current.k < 24)) return;
+    const pad = 150, x = Math.min(...l.map((c) => c.x)) - pad, y = Math.min(...l.map((c) => c.y)) - pad, to = fit(x, y, Math.max(...l.map((c) => c.x)) + pad - x, Math.max(...l.map((c) => c.y)) + pad - y, turn, tilt ? TILT : 0, size.w, size.h, 8, foot, head + 50, 0);
+    if (to.k > cam.current.k || out) { if (mode !== 'free') home.current = { ...cam.current }; fly(to); }
+  }, [placing, hold?.uid]);
+  useEffect(() => { if (placing && hold!.set) over3(hold!.aim); }, [placing, hold?.aim, hold?.set]);
   // spaces to choose from: a question about spaces, or one whose answers are spaces
-  const ask = s.mine.find((q) => q.kind === 'space' || (q.kind === 'pick' && !q.space && q.opts!.filter((o) => o.space && !o.off).length > 1)), way = ask?.kind === 'pick' ? new Map(ask.opts!.filter((o) => o.space && !o.off).map((o) => [o.space!, o.id])) : null, can = way ? new Set(way.keys()) : ask ? new Set(ask.spaces) : null, pickTool = s.pickSpace;
+  const ask = s.mine.find((q) => q.kind === 'space' || (q.kind === 'pick' && !q.space && q.opts!.filter((o) => o.space && !o.off).length > 1)), way = ask?.kind === 'pick' ? new Map(ask.opts!.filter((o) => o.space && !o.off).map((o) => [o.space!, o.id])) : null, can = way ? new Set(way.keys()) : ask ? new Set(ask.spaces) : placing ? new Set(ready.keys()) : null, pickTool = s.pickSpace;
   const click = (id: string) => {
     if (moved.current > 6) return;
+    if (placing) {
+      const o = spotsFor!.find((x) => x.space === id);
+      if (!ready.has(id)) problem(o?.err ?? (view.deeds[id]?.works ? 'There is already a Public Work here' : view.deeds[id]?.owner === s.me ? 'There is no place for Public Works here' : 'It has to be one of your own properties'));
+      else if (mouse.current) build(id);
+      else aim(id, true);
+      return;
+    }
     if (pickTool) { s.pickSpace = null; pickTool(id); return; }
     if (can?.has(id)) { send({ t: 'answer', id: ask!.id, v: way?.get(id) ?? id }); return; }
     s.open = s.open === id ? null : id; s.from = 'board'; s.held = null;
@@ -175,10 +218,10 @@ export function Stage({ wide: full }: { /** the table fills the page, everything
   const open = new Set(s.mine.flatMap((q) => (q.space ? [q.space] : []))), me = view.players.find((p) => p.id === s.me), focus = full && !s.busy ? cellOf(s.mine.find(atSpace)?.space, me) : undefined;
   // a question about a space that is out of sight: go there
   useEffect(() => { const c = s.look ? cellOf(s.look, me) : focus; s.look = null; if (!c || !size.w || glide.current) return; const p = project(cam.current, size.w, size.h, c.x, c.y); if (p[0] < 30 || p[0] > size.w - 30 || p[1] < head || p[1] > size.h - foot) fly({ ...cam.current, x: c.x, y: c.y, ox: 0, oy: 0 }); }, [focus?.key, s.look]);
-  useEffect(() => { if (!rolls) return; const f = (e: KeyboardEvent) => { if (e.key.toLowerCase() === 'r' && !e.ctrlKey && !e.metaKey && !e.altKey && !(e.target as Element).closest('input,textarea,select,.dialog')) send({ t: 'answer', id: rolls.id, v: 'roll' }); }; addEventListener('keydown', f); return () => removeEventListener('keydown', f); }, [rolls?.id]);
+  useEffect(() => { if (!rolls || placing) return; const f = (e: KeyboardEvent) => { if (e.key.toLowerCase() === 'r' && !e.ctrlKey && !e.metaKey && !e.altKey && !(e.target as Element).closest('input,textarea,select,.dialog')) send({ t: 'answer', id: rolls.id, v: 'roll' }); }; addEventListener('keydown', f); return () => removeEventListener('keydown', f); }, [rolls?.id, placing]);
   const hv = hover && s.content!.spaces.find((x) => x.id === hover.id), hd = hover && view.deeds[hover.id], ho = hd && view.players.find((p) => p.id === hd.owner), hl = hover && hd?.owner ? s.looks.get(hover.id) : null;
   return (
-    <div class={'stage' + (full ? ' full' : '') + (can || pickTool ? ' choosing' : '')} ref={box} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onPointerLeave={() => { setHover(null); setOver(null); point(''); }}>
+    <div class={'stage' + (full ? ' full' : '') + (can || pickTool ? ' choosing' : '') + (placing ? ' placing' : '')} ref={box} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onPointerLeave={() => { setHover(null); setOver(null); point(''); }}>
       <div class="world" ref={world}>
         <svg width={geo.width} height={geo.height} viewBox={`0 0 ${geo.width} ${geo.height}`}>
           <Boards geo={geo} content={s.content!} />
@@ -191,7 +234,7 @@ export function Stage({ wide: full }: { /** the table fills the page, everything
           <g class="hits decks">{places.map((q) => <rect key={q.key} x={-q.w / 2} y={-q.h / 2} width={q.w} height={q.h} transform={`translate(${q.x} ${q.y}) rotate(${q.r})`} onPointerLeave={() => setOver(null)} onPointerMove={(e) => { if (e.pointerType === 'mouse' && !drag.current.size) { const r = box.current!.getBoundingClientRect(); setHover(null); setOver({ q, x: e.clientX - r.left, y: e.clientY - r.top }); } }} onClick={() => { if (moved.current < 7) { setOver(null); s.pile = q.deck; bump(); } }} />)}</g>
           <g class="hits">{geo.cells.map((c) => {
             const id = c.space.id, pick = can?.has(id), here = cell?.key === c.key;
-            return <rect key={c.key} class={(pick ? 'pick' : can ? 'off' : '') + (here ? ' here' : '') + (s.open === id || open.has(id) ? ' open' : '')} x={-c.w / 2} y={-c.h / 2} width={c.w} height={c.h} transform={`translate(${c.x} ${c.y}) rotate(${c.r})`}
+            return <rect key={c.key} data-s={id} class={(pick ? 'pick' + (placing && hold!.aim === id ? ' aim' : '') : can ? 'off' : '') + (here ? ' here' : '') + (s.open === id || open.has(id) ? ' open' : '')} x={-c.w / 2} y={-c.h / 2} width={c.w} height={c.h} transform={`translate(${c.x} ${c.y}) rotate(${c.r})`}
               onClick={() => click(id)} onPointerMove={(e) => { if (e.pointerType === 'mouse' && !drag.current.size) { const r = box.current!.getBoundingClientRect(); if (hover?.id !== id && view.deeds[id]?.owner) look(id); point(id); setHover({ id, x: e.clientX - r.left, y: e.clientY - r.top }); } }} />;
           })}</g>
           {flat && <Discs geo={geo} view={view} />}
@@ -202,6 +245,7 @@ export function Stage({ wide: full }: { /** the table fills the page, everything
         <b>{hv.name}</b>
         {hv.price !== undefined ? <span>{ho ? <><i class="dot" style={{ background: ho.color }} /> {ho.name}{hd!.mort ? ', mortgaged' : hl ? `, rent ${hl.per ? `${hl.per} x roll` : usd(hl.rent)}` : ''}</> : `Not owned, ${usd(hv.price)}`}</span> : hv.text && <span>{hv.text}</span>}
         {men.some((m) => m.p.pos === hover.id) && <span>Here: {men.filter((m) => m.p.pos === hover.id).map((m) => m.p.name).join(', ')}</span>}
+        {placing && <span class={ready.has(hover.id) ? 'yes' : 'no'}>{ready.has(hover.id) ? `Build ${card?.title} here for ${usd(ready.get(hover.id)!.cost)}` : spotsFor!.find((o) => o.space === hover.id)?.err ?? 'It cannot be built here'}</span>}
         {hd?.works && <span>With {cardOf(s.content!, hd.works.id)?.card.title}</span>}
       </div>}
       {over && !hover && moved.current < 7 && <div class="tip" style={{ left: Math.min(over.x + 16, size.w - 236), top: Math.min(over.y + 16, size.h - 90) }}>{(() => {
@@ -211,8 +255,8 @@ export function Stage({ wide: full }: { /** the table fills the page, everything
         return <><b>{BACK[q.deck].label}</b><span>{k?.draw ?? 0} {k?.draw === 1 ? 'card' : 'cards'} left{n > 0 && `, ${n} used`}</span></>;
       })()}</div>}
       {!full && <Rolled />}
-      {rolls && !s.dice && <RollHere q={rolls.id} shake={(on) => table.current?.shake(on)} />}
-      {rolls && s.dice && !s.dice.rolling && <RollHere q={rolls.id} again shake={(on) => table.current?.shake(on)} />}
+      {rolls && !placing && !s.dice && <RollHere q={rolls.id} shake={(on) => table.current?.shake(on)} />}
+      {rolls && !placing && s.dice && !s.dice.rolling && <RollHere q={rolls.id} again shake={(on) => table.current?.shake(on)} />}
       <Spotlight from={(deck) => { const q = places.find((y) => y.key === deck); if (!q || !size.w) return null; const p = project(cam.current, size.w, size.h, q.x, q.y); return { x: Math.max(-size.w, Math.min(size.w, p[0] - size.w / 2)), y: p[1] - size.h / 2, r: q.r + cam.current.r, k: q.w * cam.current.k / Math.min(330, size.w * 0.86) }; }} seat={(id) => { const r = full && document.querySelector(id === s.me ? '#hand' : `[data-seat="${id}"]`)?.getBoundingClientRect(); return r ? { x: r.left + r.width / 2 - size.w / 2, y: r.top + r.height / 2 - size.h / 2, r: 0, k: 0.3 } : null; }} />
       <div class="banners" aria-live="polite">{s.banners.map((x) => { const p = view.players.find((y) => y.id === x.p); return <div key={x.id} class={'banner ' + (x.tone ?? '')}>{p && <Piece token={p.token} color={p.color} size={34} />}<span><b>{x.title}</b>{x.text && <small>{x.text}</small>}</span></div>; })}</div>
       <div class={'cams overlay' + (wide ? ' tall' : '')}>
@@ -223,6 +267,7 @@ export function Stage({ wide: full }: { /** the table fills the page, everything
         <button onClick={() => { setTurn(turn + 90); remember.set('turn', String((turn + 90) % 360)); }} title="Turn the board">Turn</button>
       </div>
       {!s.on && <div class="offline">Connection lost. Trying again...</div>}
+      {placing && !full && <div class="offline pickhint placehint"><PlaceNote /></div>}
       {pickTool && <div class="offline pickhint">Click a space on the board <button onClick={() => { s.pickSpace = null; setHover(null); }}>Cancel</button></div>}
     </div>
   );
