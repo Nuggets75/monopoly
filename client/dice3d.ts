@@ -138,6 +138,11 @@ export class Dice {
       put(still, path, 4);
     }
   }
+  /** how far below the middle the last die ends up, seen by somebody who has turned the table by r */
+  low(r: number): number {
+    const g = this.group.rotation.z, c = Math.cos(g), s = Math.sin(g);
+    return this.cubes.reduce((m, q) => { const x = q.path.at(-7)!, y = q.path.at(-6)!; return Math.max(m, ((x * c - y * s) * Math.sin(r) - (x * s + y * c) * Math.cos(r)) * this.size); }, 0);
+  }
   private high(s: T.Vector3, q: T.Quaternion) { return new T.Vector3().copy(s).applyQuaternion(q).z; }
   pickUp() { if (this.cubes.length && !this.gone) this.gone = performance.now(); }
   clear() { for (const c of this.cubes) this.group.remove(c.m); this.cubes = []; }

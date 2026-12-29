@@ -186,6 +186,7 @@ export class Table3D {
   }
   /** the dice roll across the board and stay where they end. from: where the hand is, in degrees */
   roll(l: DieSpec[], x: number, y: number, size: number, from: number, ms: number, still?: DieSpec) { this.dice.throw(l, x, y, size, from * D, ms, still); this.ask(); }
+  low(r: number) { return this.dice.low(r * D); }
   pickUp() { this.dice.pickUp(); this.ask(); }
   shake(on: boolean) { this.dice.shaking = on; this.ask(); }
   /** one card goes from its deck to a player's piece, or from the piece to the discard pile */

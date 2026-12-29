@@ -98,6 +98,7 @@ export function Stage({ wide: full }: { /** the table fills the page, everything
     const wait = !d || (rolls?.whites && thrown.current === d.n && !d.rolling), red = String(s.content!.rules.speedFaces), left = d && keptOf(d);
     t?.roll(!wait ? diceOf(d!) : [{ v: '6', color: 'white' }, { v: '5', color: 'white' }, ...(red && !rolls?.whites ? [{ v: 'M', color: 'red' as const, speed: true }] : [])], x, y, big, -90 + (Math.random() - 0.5) * 80 + c.r, !wait && d!.rolling ? ROLL : 0, (wait ? left : d!.kept) ? { v: (wait ? left : d!.kept)!, color: 'red', speed: true } : undefined);
     if (d) thrown.current = d.n;
+    if (t) { const n = t.low(c.r) + big * 1.05; eye.dice.tag = [x + Math.sin(c.r * Math.PI / 180) * n, y + Math.cos(c.r * Math.PI / 180) * n]; }
     sees();
     if (d && !d.rolling) bump();
     if (seen || !d) return;
