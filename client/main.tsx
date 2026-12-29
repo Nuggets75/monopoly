@@ -44,4 +44,4 @@ function App() {
 }
 connect();
 render(<App />, document.getElementById('app')!);
-if (location.search.includes('debug')) Object.assign(window, { st, send });
+if (location.search.includes('debug')) Object.assign(window, { st, send, bump });

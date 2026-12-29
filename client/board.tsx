@@ -3,6 +3,7 @@ import type { ComponentChildren } from 'preact';
 import type { Content, Deed, Player } from '../shared/types.ts';
 import type { View } from '../shared/protocol.ts';
 import { GAP, SIZE, spot, type Cell, type Geo } from './geo.ts';
+import { BACK, spots, type Spot } from './decks.ts';
 import { light, spaceIcon } from './icons.tsx';
 
 const INK = '#111', MINT = '#aee0c8';
@@ -148,28 +149,25 @@ export const Boards = memo(function Boards({ geo, content }: { geo: Geo; content
         <Center b={b} x={off + SIZE / 2} size={hole.size} />
       </g>;
     })}
+    {spots(geo, content).map((q) => <Print key={q.key} s={q} />)}
     {[...geo.cells].sort((a, b) => Number(a.station && a.inner) - Number(b.station && b.inner)).map((c) => <Face key={c.key} cell={c} groups={groups} works={content.rules.bonusWorks === true} />)}
   </g>;
 });
-/** the piles in the middle */
-const SPOTS: [string, string, string, string][] = [['chance', 'Chance', 'chance', '#d8171e'], ['cc', 'Community Chest', 'chest', ''], ['shen', 'Shenanigans', 'shen', '#0a8a34'], ['shady', 'Shady Business', 'shady', ''], ['emp', 'Employees', 'emp', ''], ['works', 'Public Works', 'works', ''], ['travel', 'Travel Vouchers', 'bus', ''], ['roll3', 'Roll Three', 'dice3', ''], ['global', 'Global Events', 'globe', '']];
-export const PILES = SPOTS;
-export function pileAt(b: number, size: number, i: number): { x: number; y: number; r: number } {
-  void b;
-  const a = i * 45, q = size * 0.355, p = [[0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1], [1, 0], [1, 1]][i], k = a % 90 ? 0.86 : 1;
-  return { x: p[0] * q * k, y: p[1] * q * k, r: a % 90 ? (p[0] * p[1] > 0 ? -45 : 45) : p[0] ? 90 * p[0] * -1 : 0 };
+/** what is printed under the decks */
+const Print = ({ s }: { s: Spot }) => { const b = BACK[s.deck], { w, h } = s; return <g transform={`translate(${s.x} ${s.y}) rotate(${s.r})`}>
+  <rect x={-w / 2} y={-h / 2} width={w} height={h} rx="5" fill="none" stroke={INK} stroke-width="2.4" stroke-dasharray="1 7" stroke-linecap="round" />
+  <g opacity={s.slot === undefined ? 1 : 0.4}><Pic id={b.icon} y={-4} s={h * 0.68} tint={b.print} /></g>
+  <text y={h / 2 - 7} font-size="12" font-weight="600" text-anchor="middle">{s.slot === undefined ? b.label : 'Active event'}</text>
+</g>; };
+/** the decks for browsers without 3D */
+export function FlatDecks({ list, count, title }: { list: Spot[]; count: (s: Spot) => number; title: (s: Spot) => string }) {
+  return <g>{list.map((s) => { const n = count(s), w = s.w * 0.88, h = s.h * 0.88, b = BACK[s.deck], lift = Math.min(9, n * 0.12); if (n > 0 && s.slot !== undefined) return <g key={s.key} transform={`translate(${s.x} ${s.y})`}><rect x={-w / 2} y={-h / 2} width={w} height={h} rx="3" fill="#f6f3e8" stroke={INK} stroke-width="1.5" /><text y="5" font-size={Math.min(17, w / title(s).length * 1.7)} font-weight="700" text-anchor="middle">{title(s)}</text></g>; return n > 0 ? <g key={s.key} transform={`translate(${s.x} ${s.y}) rotate(${s.r})`}>
+    <rect x={-w / 2 + 2} y={-h / 2 + 3} width={w} height={h} rx="3" fill="#000" opacity=".35" /><rect x={-w / 2} y={-h / 2} width={w} height={h} rx="3" fill="#d9d4c4" stroke={INK} stroke-width="1" />
+    <g transform={`translate(${-lift * 0.4} ${-lift})`}><rect x={-w / 2} y={-h / 2} width={w} height={h} rx="3" fill="#f6f3e8" stroke={INK} stroke-width="1" /><rect x={-w / 2 + 6} y={-h / 2 + 6} width={w - 12} height={h - 12} fill={b.color} /><Pic id={b.icon} y={0} s={h * 0.66} tint={b.tint} /></g>
+  </g> : null; })}</g>;
 }
 function Center({ b, x, size }: { b: number; x: number; size: number }) {
-  const w = size * 0.25, h = w * 0.62;
   return <g transform={`translate(${x} ${SIZE / 2})`}>
-    {b === 0 && ['works', 'chance', 'shady', 'emp', 'global', 'cc', 'shen', 'travel'].map((id, i) => {
-      const s = SPOTS.find((q) => q[0] === id)!, p = pileAt(b, size, i);
-      return <g transform={`translate(${p.x} ${p.y}) rotate(${p.r})`}>
-        <rect x={-w / 2} y={-h / 2} width={w} height={h} rx="5" fill="none" stroke={INK} stroke-width="2.4" stroke-dasharray="1 7" stroke-linecap="round" />
-        <Pic id={s[2]} y={-4} s={h * 0.68} tint={s[3] || undefined} />
-        <text y={h / 2 - 7} font-size="12" font-weight="600" text-anchor="middle">{s[1]}</text>
-      </g>;
-    })}
     <g transform="rotate(-24)">
       <rect x={-size * 0.27} y={-size * 0.07} width={size * 0.54} height={size * 0.14} fill="#b5161b" stroke={INK} stroke-width="4" />
       <rect x={-size * 0.27 + 6} y={-size * 0.07 + 6} width={size * 0.54 - 12} height={size * 0.14 - 12} fill="none" stroke="#fff" stroke-width="2" />

@@ -153,7 +153,7 @@ async function play(e: Ev) {
       bump(); await wait(240);
       return;
     }
-    case 'card': st.spot = { ...e, n: ++uid }; { const x = st.spot; setTimeout(() => { if (st.spot === x) { st.spot = null; bump(); } }, 8000); } sound(e.act === 'draws' ? 'draw' : 'place'); bump(); await wait(e.act === 'draws' && e.p === st.me ? 200 : 650); return;
+    case 'card': st.spot = { ...e, n: ++uid }; { const x = st.spot; setTimeout(() => { if (st.spot === x) { st.spot = null; bump(); } }, 8000); } { const k = (s as unknown as View).piles?.[e.deck]; if (k && e.act === 'draws' && k.draw > 0) (s as unknown as View).piles = { ...(s as unknown as View).piles, [e.deck]: { ...k, draw: k.draw - 1 } }; } sound(e.act === 'draws' ? 'draw' : 'place'); bump(); await wait(e.act === 'draws' && e.p === st.me ? 200 : 650); return;
     case 'banner': {
       const over = /wins!|Game over/.test(e.title);
       if (/builds/.test(e.title)) sound('build'); else if (/^Auction/.test(e.title)) sound('gavel'); else if (over) sound('win'); else if (/goes to jail$/.test(e.title)) sound('jail'); else if (/have a deal$/.test(e.title)) sound('place'); else if (e.tone === 'bad') sound('bad');

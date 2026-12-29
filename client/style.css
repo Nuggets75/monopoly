@@ -112,6 +112,7 @@ option{background:#1d110c;color:var(--ivory)}
 .die{display:block}
 .spot{position:absolute;left:50%;top:50%;width:min(330px,86%);transform:translate(-50%,-50%);z-index:3;filter:drop-shadow(0 14px 22px rgba(0,0,0,.6));animation:lay .24s ease-out}
 .spot>small{display:flex;width:max-content;gap:8px;align-items:center;background:rgba(22,12,8,.95);border:1px solid var(--edge);border-radius:4px;padding:4px 13px 4px 6px;font-size:14.5px;margin:0 auto 7px}
+.spot.dealt{animation:dealt .46s cubic-bezier(.2,.75,.3,1)}.spot.dealt>small{animation:drop .3s .3s both}@keyframes dealt{from{transform:translate(calc(-50% + var(--fx)),calc(-50% + var(--fy))) rotate(var(--fr)) scale(var(--fk));opacity:.35}45%{opacity:1}}
 @keyframes lay{from{transform:translate(-50%,-44%) scale(1.07);opacity:0}}
 .spot.bids{background:#22140e;border:1px solid var(--brass);border-radius:5px;padding:14px 16px;display:grid;gap:6px;width:280px}.spot.bids p{display:flex;gap:9px;align-items:center}.spot.bids p span{flex:1}.spot.bids p.won{background:rgba(205,167,94,.17);margin:0 -8px;padding:4px 8px;border-radius:3px}.spot.bids>small{display:block;width:auto;background:none;border:0;padding:3px 0 0;margin:0;color:var(--brass2)}
 .banners{position:absolute;left:50%;top:10px;transform:translateX(-50%);display:grid;gap:6px;justify-items:center;pointer-events:none;z-index:5;width:max-content;max-width:94%}

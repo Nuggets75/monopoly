@@ -4,7 +4,9 @@ import { light, makeRenderer, pieceMesh, pieceShape, shapeNow } from './scene.ts
 
 export interface Pawn { id: string; token: string; color: string; x: number; y: number; /** radius of the base */ s: number; jail: boolean; on: boolean }
 export interface Building { key: string; kind: 'house' | 'hotel' | 'tower' | 'works' | 'station'; x: number; y: number; r: number; s: number; color: string }
-const D = Math.PI / 180;
+/** a deck or a single card: n cards of w x h, the picture lies on top */
+export interface Pile { key: string; x: number; y: number; r: number; w: number; h: number; n: number; top: HTMLCanvasElement }
+const D = Math.PI / 180, SHEET = 0.3;
 interface Man { sig: string; box: T.Group; lean: T.Group; fig: T.Group; ring: T.Group; from: T.Vector3; to: T.Vector3; t0: number; ms: number; high: number; s0: number; s1: number; drop: number }
 
 /** everything that stands on the board, drawn on a transparent layer exactly over the flat board */
@@ -17,6 +19,10 @@ export class Table3D {
   private slant = new T.Matrix4();
   private men = new Map<string, Man>();
   private town = new Map<string, { sig: string; g: T.Group }>();
+  private decks = new Map<string, { sig: string; g: T.Group; z: number }>();
+  private tops = new Map<HTMLCanvasElement, T.CanvasTexture>();
+  private flights: { m: T.Object3D; from: T.Vector3; to: T.Vector3; r: number; t0: number }[] = [];
+  private edge: T.MeshStandardMaterial[] | null = null;
   private now: Cam = { x: 0, y: 0, k: 1, r: 0, t: 0, ox: 0, oy: 0 };
   private w = 1; private h = 1; private asked = false; private mats = new Map<string, T.Material>();
   private constructor(private r: T.WebGLRenderer) {
@@ -125,6 +131,64 @@ export class Table3D {
     }
     this.ask();
   }
+  /** the cut edges of a deck: thin lines, once for each direction */
+  private edges() {
+    return (this.edge ??= [true, false].map((up) => {
+      const c = document.createElement('canvas'), g = c.getContext('2d')!;
+      c.width = up ? 4 : 64; c.height = up ? 64 : 4;
+      g.fillStyle = '#efeadb'; g.fillRect(0, 0, 64, 64);
+      for (let i = 0; i < 16; i++) { g.fillStyle = `rgba(60,50,35,${0.18 + (i * 7 % 5) * 0.07})`; if (up) g.fillRect(0, i * 4, 4, 1.4); else g.fillRect(i * 4, 0, 1.4, 4); }
+      const t = new T.CanvasTexture(c);
+      t.wrapS = t.wrapT = T.RepeatWrapping; t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8;
+      return new T.MeshStandardMaterial({ map: t, roughness: 0.9, envMapIntensity: 0.7, emissive: '#fff', emissiveMap: t, emissiveIntensity: 0.3 });
+    }));
+  }
+  private paper(top: HTMLCanvasElement) {
+    let t = this.tops.get(top);
+    if (!t) { t = new T.CanvasTexture(top); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; this.tops.set(top, t); }
+    return t;
+  }
+  /** n cards on top of each other */
+  private cards(w: number, h: number, n: number, top: HTMLCanvasElement) {
+    const z = Math.max(1, n) * SHEET, geo = new T.BoxGeometry(w, h, z), uv = geo.attributes.uv as T.BufferAttribute, k = Math.max(1, n) / 16, [v, u] = this.edges();
+    for (let i = 0; i < 8; i++) uv.setX(i, uv.getX(i) * k);
+    for (let i = 8; i < 16; i++) uv.setY(i, uv.getY(i) * k);
+    const m = new T.Mesh(geo, [u, u, v, v, new T.MeshBasicMaterial({ map: this.paper(top), toneMapped: false }), v]);
+    m.castShadow = m.receiveShadow = true;
+    return m;
+  }
+  /** a picture was finished later than its card */
+  repaint(top: HTMLCanvasElement) { const t = this.tops.get(top); if (t) t.needsUpdate = true; this.ask(); }
+  piles(l: Pile[]) {
+    const keep = new Set(l.filter((p) => p.n > 0).map((p) => p.key));
+    for (const [k, d] of this.decks) if (!keep.has(k)) { this.world.remove(d.g); this.decks.delete(k); }
+    for (const p of l) {
+      if (p.n <= 0) continue;
+      const old = this.decks.get(p.key), sig = [p.x, p.y, p.r, p.w, p.h, p.n].join();
+      if (old?.sig === sig && old.g.userData.top === p.top) continue;
+      if (old) this.world.remove(old.g);
+      // nobody stacks cards perfectly: the uppermost ones lie a little askew
+      const g = new T.Group(), loose = Math.min(4, p.n), rnd = (i: number) => { const x = Math.sin((p.n - i) * 12.9898 + p.x) * 43758.5453; return x - Math.floor(x) - 0.5; };
+      let z = 0;
+      const lay = (n: number, i: number) => { const m = this.cards(p.w, p.h, n, p.top), t = n * SHEET; m.position.set(i ? rnd(i) * p.w * 0.02 : 0, i ? rnd(i + 9) * p.h * 0.03 : 0, z + t / 2); m.rotation.z = i ? rnd(i + 5) * 0.05 : 0; z += t; g.add(m); };
+      if (p.n > loose) lay(p.n - loose, 0);
+      for (let i = loose; i > 0; i--) lay(1, p.n === 1 ? 0 : i);
+      g.position.set(p.x, -p.y, 0);
+      g.rotation.z = -p.r * D;
+      g.userData.top = p.top;
+      this.world.add(g);
+      this.decks.set(p.key, { sig, g, z });
+    }
+    this.ask();
+  }
+  /** one card goes from its deck to a player's piece */
+  deal(p: Pile, to: { x: number; y: number }) {
+    const m = this.cards(p.w, p.h, 1, p.top), from = new T.Vector3(p.x, -p.y, (this.decks.get(p.key)?.z ?? 0) + 1);
+    m.position.copy(from); m.rotation.z = -p.r * D;
+    this.world.add(m);
+    this.flights.push({ m, from, to: new T.Vector3(to.x, -to.y, 60), r: -p.r * D, t0: performance.now() });
+    this.ask();
+  }
   /** models in the board's plane: x to the right, y to the inside of the board, z up. One unit = one board unit */
   private house(b: Building): T.Group {
     const g = new T.Group(), M = (c: string) => this.mat(c === 'main' ? b.color : c), add = (geo: T.BufferGeometry, m: T.Material, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) => { const q = new T.Mesh(geo, m); q.position.set(x, y, z); q.rotation.set(rx, ry, rz); q.castShadow = q.receiveShadow = true; g.add(q); return q; };
@@ -151,6 +215,15 @@ export class Table3D {
       m.ring.scale.setScalar(f.s);
       if (!f.done) more = true;
     }
+    this.flights = this.flights.filter((q) => {
+      const f = Math.min(1, (t - q.t0) / 640), e = f < 0.5 ? 2 * f * f : 1 - (2 - 2 * f) ** 2 / 2;
+      if (f >= 1) { this.world.remove(q.m); return false; }
+      q.m.position.lerpVectors(q.from, q.to, e).setZ(q.from.z + (q.to.z - q.from.z) * e + 190 * Math.sin(Math.PI * f));
+      q.m.rotation.z = q.r * (1 - e);
+      q.m.scale.setScalar(1 - 0.72 * Math.max(0, f - 0.55) / 0.45);
+      more = true;
+      return true;
+    });
     this.r.render(this.scene, this.cam);
     if (more) this.ask();
   }
