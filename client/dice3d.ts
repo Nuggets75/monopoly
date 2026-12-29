@@ -1,74 +1,145 @@
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { light, makeRenderer } from './scene.ts';
+import { picture } from './decks.ts';
 
+export type DieColor = 'white' | 'red' | 'blue';
+export interface DieSpec { v: string; color: DieColor; speed?: boolean }
+export const PLASTIC: Record<DieColor, { body: string; ink: string }> = { white: { body: '#f4f1e8', ink: '#141414' }, red: { body: '#c4151c', ink: '#fff' }, blue: { body: '#1b55c4', ink: '#fff' } };
+
+// ---------------------------------------------------------------- the faces
 const PIPS: Record<string, number[]> = { 1: [4], 2: [2, 6], 3: [2, 4, 6], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
-const faces = new Map<string, T.CanvasTexture>();
-function face(v: string, color: string): T.CanvasTexture {
-  let t = faces.get(v + color);
-  if (t) return t;
-  const c = document.createElement('canvas'), g = c.getContext('2d')!;
-  c.width = c.height = 256;
-  g.fillStyle = color; g.fillRect(0, 0, 256, 256);
-  g.fillStyle = g.strokeStyle = '#15171a';
-  for (const i of PIPS[v] ?? []) { g.beginPath(); g.arc(64 + (i % 3) * 64, 64 + Math.floor(i / 3) * 64, 25, 0, 7); g.fill(); }
-  if (v === 'M') { g.beginPath(); g.moveTo(52, 124); g.lineTo(128, 56); g.lineTo(204, 124); g.lineTo(182, 124); g.lineTo(182, 200); g.lineTo(74, 200); g.lineTo(74, 124); g.fill(); g.strokeStyle = color; g.lineWidth = 15; g.lineJoin = 'miter'; g.beginPath(); g.moveTo(96, 156); g.lineTo(156, 156); g.moveTo(134, 130); g.lineTo(160, 156); g.lineTo(134, 182); g.stroke(); }
-  if (v === 'B') { g.beginPath(); g.roundRect(34, 72, 188, 96, 18); g.fill(); g.fillStyle = color; for (const x of [50, 94, 138]) g.fillRect(x, 90, 34, 34); g.fillRect(182, 90, 28, 46); g.fillStyle = '#15171a'; for (const x of [82, 176]) { g.beginPath(); g.arc(x, 172, 24, 0, 7); g.fill(); g.fillStyle = color; g.beginPath(); g.arc(x, 172, 10, 0, 7); g.fill(); g.fillStyle = '#15171a'; } }
-  t = new T.CanvasTexture(c);
-  t.colorSpace = T.SRGBColorSpace;
-  t.anisotropy = 4;
-  faces.set(v + color, t);
-  return t;
+const PX = 256;
+const sheet = (paint: (g: CanvasRenderingContext2D) => void) => { const c = document.createElement('canvas'); c.width = c.height = PX; paint(c.getContext('2d')!); return new T.CanvasTexture(c); };
+const pips = (v: string, f: (x: number, y: number) => void) => { for (const i of PIPS[v] ?? []) f(PX / 2 + ((i % 3) - 1) * 62, PX / 2 + (Math.floor(i / 3) - 1) * 62); };
+const faces = new Map<string, T.Material>();
+function face(v: string, color: DieColor, ready: () => void): T.Material {
+  let m = faces.get(v + color) as T.MeshPhysicalMaterial | undefined;
+  if (m) return m;
+  const { body, ink } = PLASTIC[color];
+  const map = sheet((g) => {
+    g.fillStyle = body; g.fillRect(0, 0, PX, PX);
+    g.fillStyle = ink;
+    pips(v, (x, y) => { g.beginPath(); g.arc(x, y, 25, 0, 7); g.fill(); });
+    if (v === 'M') {
+      // a house and an arrow: on to the next property
+      g.beginPath(); g.moveTo(42, 128); g.lineTo(128, 48); g.lineTo(214, 128); g.lineTo(188, 128); g.lineTo(188, 208); g.lineTo(68, 208); g.lineTo(68, 128); g.closePath(); g.fill();
+      g.strokeStyle = body; g.lineWidth = 17; g.beginPath(); g.moveTo(90, 162); g.lineTo(158, 162); g.moveTo(134, 134); g.lineTo(163, 162); g.lineTo(134, 190); g.stroke();
+    }
+  });
+  map.colorSpace = T.SRGBColorSpace;
+  map.anisotropy = 8;
+  // the pips are drilled into the plastic
+  const bump = sheet((g) => { g.fillStyle = '#fff'; g.fillRect(0, 0, PX, PX); pips(v, (x, y) => { const r = g.createRadialGradient(x, y, 4, x, y, 28); r.addColorStop(0, '#000'); r.addColorStop(0.75, '#555'); r.addColorStop(1, '#fff'); g.fillStyle = r; g.beginPath(); g.arc(x, y, 28, 0, 7); g.fill(); }); });
+  // a dull body under a thin clear coat: bright edges, but the lamp never washes out the pips
+  m = new T.MeshPhysicalMaterial({ map, bumpMap: bump, bumpScale: 2.4, roughness: 0.62, specularIntensity: 0.35, clearcoat: 0.55, clearcoatRoughness: 0.1, envMapIntensity: 0.62 });
+  faces.set(v + color, m);
+  if (v === 'B') void picture('bus', ink, body).then((i) => { const c = map.image as HTMLCanvasElement; c.getContext('2d')!.drawImage(i, 22, 22, 212, 212); map.needsUpdate = true; ready(); }, () => {});
+  return m;
 }
-// which face of the cube shows up, and how to turn it towards the viewer (+z)
-const TURN: [number, number, number][] = [[0, -90, 0], [0, 90, 0], [90, 0, 0], [-90, 0, 0], [0, 0, 0], [0, 180, 0]];
+// the sides of a cube in the order of three.js: right, left, back, front, top, bottom
+const SIDE = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].map(([x, y, z]) => new T.Vector3(x, y, z));
 const NORMAL = ['3', '4', '2', '5', '1', '6'], SPEED = ['3', 'M', '2', 'B', '1', 'M'];
-export interface DieSpec { v: string; color: string; speed?: boolean }
 
-/** throws dice onto a small tray */
-export function diceTray(canvas: HTMLCanvasElement): { roll: (l: DieSpec[], ms: number) => void; stop: () => void } | null {
-  const r = makeRenderer(canvas);
-  if (!r) return null;
-  const s = new T.Scene(), c = new T.PerspectiveCamera(20, 1, 0.1, 60), lamp = light(s, r), cubes: { m: T.Mesh; end: T.Quaternion; axis: T.Vector3; spin: number; x: number; from: T.Vector3; late: number }[] = [];
-  lamp.position.set(-4, 5, 9);
-  Object.assign(lamp.shadow.camera, { left: -8, right: 8, top: 5, bottom: -5, near: 1, far: 24 });
-  lamp.shadow.mapSize.set(1024, 1024);
-  const floor = new T.Mesh(new T.PlaneGeometry(60, 40), new T.ShadowMaterial({ opacity: 0.45 }));
-  floor.receiveShadow = true;
-  s.add(floor);
-  let on = true, run = 0;
-  const geo = new RoundedBoxGeometry(1, 1, 1, 4, 0.13);
-  return {
-    roll: (l, ms) => {
-      for (const q of cubes) s.remove(q.m);
-      cubes.length = 0;
-      const me = ++run, n = l.length, gap = 1.42;
-      l.forEach((d, i) => {
-        const set = d.speed ? SPEED : NORMAL, k = Math.max(0, set.indexOf(d.v)), m = new T.Mesh(geo, set.map((v) => new T.MeshPhysicalMaterial({ map: face(v, d.color), roughness: 0.38, clearcoat: 0.45, envMapIntensity: 0.75 })));
-        m.castShadow = m.receiveShadow = true;
-        const [a, b, z] = TURN[k].map((q) => q * Math.PI / 180), end = new T.Quaternion().setFromEuler(new T.Euler(0, 0, (Math.random() - 0.5) * 0.3)).multiply(new T.Quaternion().setFromEuler(new T.Euler(a, b, z)));
-        s.add(m);
-        cubes.push({ m, end, axis: new T.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() * 0.4).normalize(), spin: 9 + Math.random() * 7, x: (i - (n - 1) / 2) * gap, from: new T.Vector3(-3.5 - Math.random() * 2, -1.5 + Math.random() * 3, 3 + Math.random() * 2), late: i * 0.05 });
-      });
-      const w = canvas.clientWidth || 240, h = canvas.clientHeight || 90, px = Math.min(2, devicePixelRatio);
-      r.setPixelRatio(px); r.setSize(w, h, false);
-      c.aspect = w / h;
-      const dist = Math.max(1.75 / 2 / Math.tan(10 * Math.PI / 180), (n * gap + 0.25) / 2 / Math.tan(10 * Math.PI / 180) / c.aspect) + 0.6;
-      c.position.set(0, -dist * 0.36, dist * 0.93); c.up.set(0, 1, 0); c.lookAt(0, 0, 0.42);
-      c.updateProjectionMatrix();
-      const t0 = performance.now(), frame = () => {
-        if (!on || me !== run) return;
-        const f = ms ? Math.min(1, (performance.now() - t0) / ms) : 1;
-        for (const q of cubes) {
-          const u = Math.min(1, Math.max(0, (f - q.late) / (1 - q.late - 0.02))), e = 1 - (1 - u) ** 3, hop = Math.abs(Math.cos(u * Math.PI * 2.5)) * (1 - u) ** 1.6;
-          q.m.position.set(q.from.x + (q.x - q.from.x) * e, q.from.y * (1 - e), 0.5 + q.from.z * hop + 0.32 * Math.sin(u * Math.PI));
-          q.m.quaternion.setFromAxisAngle(q.axis, q.spin * (1 - e)).multiply(q.end);
+// ---------------------------------------------------------------- the throw
+interface Body { p: T.Vector3; v: T.Vector3; q: T.Quaternion; w: T.Vector3; path: number[] }
+const STEP = 1 / 240, G = 52, R = 0.13, CORNER = [-1, 1].flatMap((x) => [-1, 1].flatMap((y) => [-1, 1].map((z) => new T.Vector3(x, y, z).multiplyScalar(0.5 - R))));
+const rnd = (a: number, b: number) => a + Math.random() * (b - a);
+/** cubes with an edge of 1 fall onto a table at z = 0 and tumble until they lie still. The way of each is kept, seven numbers per step */
+function tumble(n: number): { l: Body[]; steps: number; far: number } {
+  const l: Body[] = Array.from({ length: n }, (_, i) => ({ p: new T.Vector3(rnd(-0.3, 0.3) - (i % 2) * 0.9, (i - (n - 1) / 2) * 1.25 + rnd(-0.2, 0.2), rnd(2.2, 3.4)), v: new T.Vector3(rnd(9, 12.5), rnd(-1.6, 1.6), rnd(-3, 1)), q: new T.Quaternion().random(), w: new T.Vector3(rnd(-9, 9), rnd(10, 22), rnd(-8, 8)), path: [] }));
+  const r = new T.Vector3(), u = new T.Vector3(), t = new T.Vector3(), x = new T.Vector3(), dq = new T.Quaternion();
+  /** a push j along d at the place r from the middle. A cube turns equally easily around every axis: 1 / I = 6 */
+  const push = (b: Body, d: T.Vector3, j: number) => { b.v.addScaledVector(d, j); b.w.addScaledVector(x.crossVectors(r, d), 6 * j); };
+  const up = new T.Vector3(0, 0, 1);
+  let quiet = 0, steps = 0;
+  for (; steps < 240 * 2.6 && quiet < 14; steps++) {
+    let speed = 0;
+    for (const b of l) {
+      b.v.z -= G * STEP;
+      for (let k = 0; k < 3; k++) for (const c of CORNER) {
+        r.copy(c).applyQuaternion(b.q); r.z -= R;
+        const deep = -(b.p.z + r.z);
+        if (deep < 0) continue;
+        u.crossVectors(b.w, r).add(b.v);
+        if (u.z < 0) {
+          x.crossVectors(r, up);
+          const j = -(1 + (u.z < -2.2 && !k ? 0.42 : 0)) * u.z / (1 + 6 * x.lengthSq());
+          push(b, up, j);
+          t.set(u.x, u.y, 0);
+          const s = t.length();
+          if (s > 1e-4) { t.divideScalar(-s); x.crossVectors(r, t); push(b, t, Math.min(0.3 * j, s / (1 + 6 * x.lengthSq()))); }
         }
-        r.render(s, c);
-        if (f < 1) requestAnimationFrame(frame);
-      };
-      frame();
-    },
-    stop: () => { on = false; r.dispose(); r.forceContextLoss(); },
-  };
+        if (deep > 0.004) b.p.z += (deep - 0.004) * 0.12;
+      }
+    }
+    for (let i = 0; i < n; i++) for (let k = i + 1; k < n; k++) {
+      const a = l[i], b = l[k], d = u.subVectors(b.p, a.p), s = d.length();
+      if (s > 1.32 || s < 1e-4) continue;
+      d.divideScalar(s);
+      const rel = t.subVectors(b.v, a.v).dot(d);
+      if (rel < 0) { a.v.addScaledVector(d, rel * 0.65); b.v.addScaledVector(d, -rel * 0.65); a.w.add(x.set(rnd(-2, 2), rnd(-2, 2), rnd(-2, 2))); }
+      const gap = (1.32 - s) * 0.1; a.p.x -= d.x * gap; a.p.y -= d.y * gap; b.p.x += d.x * gap; b.p.y += d.y * gap;
+    }
+    for (const b of l) {
+      b.v.multiplyScalar(0.9992); b.w.multiplyScalar(0.9975);
+      b.p.addScaledVector(b.v, STEP);
+      const w = b.w.length();
+      if (w > 1e-5) b.q.premultiply(dq.setFromAxisAngle(x.copy(b.w).divideScalar(w), w * STEP)).normalize();
+      b.path.push(b.p.x, b.p.y, b.p.z, b.q.x, b.q.y, b.q.z, b.q.w);
+      speed = Math.max(speed, b.v.lengthSq() + b.w.lengthSq() * 0.2, b.p.z > 0.56 ? 1 : 0);
+    }
+    quiet = speed < 0.05 ? quiet + 1 : 0;
+  }
+  let far = 0;
+  for (const a of l) for (const b of l) far = Math.max(far, a.p.distanceTo(b.p));
+  return { l, steps, far };
+}
+
+/** dice that are thrown onto the board and stay there until they are picked up */
+export class Dice {
+  readonly group = new T.Group();
+  private cubes: { m: T.Mesh; path: number[]; turn: T.Quaternion }[] = [];
+  private steps = 1; private t0 = 0; private ms = 0; private size = 1; private gone = 0;
+  private geo = new RoundedBoxGeometry(1, 1, 1, 6, R + 0.01);
+  private a = new T.Quaternion(); private b = new T.Quaternion();
+  constructor(private ready: () => void) {}
+  /** x, y: where they shall end up. from: the direction the hand comes from, in radians */
+  throw(l: DieSpec[], x: number, y: number, size: number, from: number, ms: number) {
+    this.clear();
+    if (!l.length) return;
+    // some throws end with a die far away or take too long: the best of a few counts
+    let best = tumble(l.length), score = Infinity;
+    for (let i = 0; i < 10; i++) { const c = i ? tumble(l.length) : best, s = Math.max(0, c.far - 1.5 - l.length * 0.42) * 3 + Math.max(0, c.steps / 240 - 1.7) * 4 + Math.max(0, 0.95 - c.steps / 240) * 3 + c.l.filter((b) => Math.abs(b.p.z - 0.5) > 0.03).length * 50; if (s < score) { score = s; best = c; } if (!score) break; }
+    const mid = best.l.reduce((a, b) => a.add(b.p), new T.Vector3()).divideScalar(l.length);
+    this.steps = best.steps; this.ms = ms; this.t0 = performance.now(); this.size = size; this.gone = 0;
+    this.group.position.set(x, -y, 0);
+    this.group.rotation.z = from + Math.PI;
+    this.group.scale.setScalar(size);
+    best.l.forEach((b, i) => {
+      const d = l[i], set = d.speed ? SPEED : NORMAL, up = SIDE.reduce((k, s, j) => (this.high(s, b.q) > this.high(SIDE[k], b.q) ? j : k), 0), want = Math.max(0, set.indexOf(d.v));
+      const m = new T.Mesh(this.geo, set.map((v) => face(v, d.color, this.ready)));
+      m.castShadow = m.receiveShadow = true;
+      for (let k = 0; k < b.path.length; k += 7) { b.path[k] -= mid.x; b.path[k + 1] -= mid.y; }
+      // the cube is turned inside its own shape so that the right number ends on top. Its way stays the same
+      this.cubes.push({ m, path: b.path, turn: new T.Quaternion().setFromUnitVectors(SIDE[want], SIDE[up]) });
+      this.group.add(m);
+    });
+  }
+  private high(s: T.Vector3, q: T.Quaternion) { return new T.Vector3().copy(s).applyQuaternion(q).z; }
+  pickUp() { if (this.cubes.length && !this.gone) this.gone = performance.now(); }
+  clear() { for (const c of this.cubes) this.group.remove(c.m); this.cubes = []; }
+  /** moves the dice, true while there is something to move */
+  frame(t: number): boolean {
+    if (!this.cubes.length) return false;
+    const f = this.ms ? Math.min(1, (t - this.t0) / this.ms) : 1, at = f * (this.steps - 1), i = Math.min(this.steps - 1, Math.floor(at)), k = Math.min(this.steps - 1, i + 1), u = at - i, out = this.gone ? Math.min(1, (t - this.gone) / 220) : 0;
+    if (out >= 1) { this.clear(); return false; }
+    this.group.scale.setScalar(this.size * Math.min(1, 0.4 + (this.ms ? (t - this.t0) / 90 : 1)) * (1 - out * 0.6));
+    this.group.position.z = out * 160;
+    for (const c of this.cubes) {
+      const p = c.path, a = i * 7, b = k * 7;
+      c.m.position.set(p[a] + (p[b] - p[a]) * u, p[a + 1] + (p[b + 1] - p[a + 1]) * u, p[a + 2] + (p[b + 2] - p[a + 2]) * u);
+      c.m.quaternion.copy(this.a.fromArray(p, a + 3)).slerp(this.b.fromArray(p, b + 3), u).multiply(c.turn);
+    }
+    return f < 1 || !!this.gone;
+  }
 }

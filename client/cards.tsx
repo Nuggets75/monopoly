@@ -30,13 +30,13 @@ export function GameCard({ card, deck, rules, small, foot, onClick, dim, picked,
 }
 
 const PIPS: Record<number, number[]> = { 1: [4], 2: [2, 6], 3: [2, 4, 6], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
-export function Die({ n, size = 44, face, color }: { n?: number; size?: number; face?: string; color?: string }) {
-  const f = face ?? String(n ?? 1), k = Number(f);
+export function Die({ n, size = 44, face, color = 'white' }: { n?: number; size?: number; face?: string; color?: 'white' | 'red' | 'blue' }) {
+  const f = face ?? String(n ?? 1), k = Number(f), body = { white: '#fff', red: '#c4151c', blue: '#1b55c4' }[color], ink = color === 'white' ? '#111' : '#fff';
   return (
     <svg class="die" width={size} height={size} viewBox="0 0 60 60" aria-label={f}>
-      <rect x="2" y="2" width="56" height="56" rx="10" fill={color ?? '#fff'} stroke="#111" stroke-width="2.5" />
-      {k ? PIPS[k]?.map((i) => <circle cx={14 + (i % 3) * 16} cy={14 + Math.floor(i / 3) * 16} r="5.4" fill="#111" />)
-        : f === 'B' ? <use href="#i-bus" x="8" y="9" width="44" height="44" /> : <path d="M12 44V20l12 13h12l12-13v24" transform="translate(0 -2)" fill="none" stroke="#111" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" />}
+      <rect x="2" y="2" width="56" height="56" rx="10" fill={body} stroke="#111" stroke-width="2.5" />
+      {k ? PIPS[k]?.map((i) => <circle cx={14 + (i % 3) * 16} cy={14 + Math.floor(i / 3) * 16} r="5.4" fill={ink} />)
+        : f === 'B' ? <use href="#i-bus" x="7" y="7" width="46" height="46" style={{ '--out': ink, '--in': body } as any} /> : <><path d="M10 30L30 11l20 19h-6v18H16V30z" fill={ink} /><path d="M21 38h16m-6-6.500l6.500 6.500l-6.500 6.500" fill="none" stroke={body} stroke-width="4" /></>}
     </svg>
   );
 }

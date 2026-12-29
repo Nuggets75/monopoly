@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import type { Content, Ev, Prompt, State } from '../shared/types.ts';
+import type { Content, Ev, Prompt, State, DeckId } from '../shared/types.ts';
 import type { C2S, Can, Lobby, LogLine, Look, RoomBrief, S2C, View, Waiting } from '../shared/protocol.ts';
 import { geometry, type Geo } from './geo.ts';
 import { BUILTIN, type PieceInfo } from '../shared/pieces.ts';
@@ -28,6 +28,8 @@ export const st = {
   looks: new Map<string, Look>(), errors: [] as { id: number; text: string }[],
   /** the space whose card is open, the player whose things are shown */
   open: null as string | null, who: null as string | null, pickSpace: null as ((id: string) => void) | null,
+  /** the deck whose used cards are looked at */
+  pile: null as DeckId | null,
   moved: '' as string,
 };
 const subs = new Set<() => void>();
@@ -117,6 +119,8 @@ const log = (e: Of<'log'>) => { st.log = [...st.log.slice(-299), { text: e.text,
 const P = (id: string | null) => st.s?.players.find((p) => p.id === id);
 function banner(x: Omit<Banner, 'id'>, ms = 2400) { const b = { ...x, id: ++uid }; st.banners = [...st.banners.slice(-2), b]; setTimeout(() => { st.banners = st.banners.filter((y) => y !== b); bump(); }, ms); }
 
+/** how long the dice roll */
+export const ROLL = 1150;
 /** the last step of a move is a little heavier */
 const LAND = { gain: 1.6, rate: 0.88 };
 async function play(e: Ev) {
@@ -125,9 +129,9 @@ async function play(e: Ev) {
   switch (e.t) {
     case 'log': log(e); return;
     case 'dice':
-      st.spot = null;
+      st.spot = null; st.moved = e.p;
       st.dice = { ...e, rolling: !still.matches, n: ++uid }; sound('dice'); bump();
-      if (!still.matches) { await wait(760); if (st.dice) st.dice = { ...st.dice, rolling: false }; bump(); }
+      if (!still.matches) { await wait(ROLL); if (st.dice) st.dice = { ...st.dice, rolling: false }; bump(); }
       await wait(520);
       return;
     case 'move': {

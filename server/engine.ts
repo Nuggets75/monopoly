@@ -26,7 +26,6 @@ export interface Move {
   half?: boolean;
 }
 
-const RESHUFFLE = new Set<DeckId>(['chance', 'cc', 'shen', 'shady', 'global', 'roll3']);
 export const TRANSIT = ['rail', 'cab', 'harbor', 'airport'];
 export const OWNABLE = ['prop', ...TRANSIT, 'utility'];
 export const CORNERS = ['go', 'payday', 'bonus', 'cruise', 'investment'];
@@ -305,8 +304,18 @@ export class Game {
   pull(deck: DeckId): string | null {
     const p = this.s.piles[deck];
     p.draw = p.draw.filter((x) => this.cards.has(x));
-    if (!p.draw.length && RESHUFFLE.has(deck)) { p.draw = this.shuffle(p.out); p.out = []; if (p.draw.length) this.log(`The ${DECK_NAME[deck]} deck is reshuffled`); }
-    return p.draw.pop() ?? null;
+    if (!p.draw.length) this.refill(deck);
+    const id = p.draw.pop() ?? null;
+    if (!p.draw.length) this.refill(deck);
+    return id;
+  }
+  /** the used cards are shuffled and lie under what is left of the deck */
+  refill(deck: DeckId): number {
+    const p = this.s.piles[deck], l = this.shuffle(p.out.filter((x) => this.cards.has(x))), n = l.length, empty = !p.draw.length;
+    if (!n) return 0;
+    p.draw = [...l, ...p.draw]; p.out = [];
+    this.log(`${empty ? `The ${DECK_NAME[deck]} deck is empty. Its` : `${DECK_NAME[deck]}: the`} ${n} used ${n === 1 ? 'card is' : 'cards are'} shuffled in`);
+    return n;
   }
   slot(p: Player, deck: DeckId): Held[] { return deck === 'travel' ? p.vouchers : deck === 'roll3' ? p.roll3 : deck === 'emp' ? p.emps : deck === 'works' ? p.works : p.hand; }
   /** quiet draw into the hand */
@@ -1130,7 +1139,7 @@ export class Game {
         break;
       }
       case 'wild': {
-        const ds = (list(this.c.rules.wildDecks) as DeckId[]).filter((d) => { const k = this.s.piles[d]; return k && (k.draw.length || (RESHUFFLE.has(d) && k.out.length)); });
+        const ds = (list(this.c.rules.wildDecks) as DeckId[]).filter((d) => { const k = this.s.piles[d]; return k && (k.draw.length || k.out.length); });
         if (ds.length) yield* this.drawCard(p, yield* this.ask({ p: p.id, kind: 'pick', title: x.name, text: 'Draw the top card of which deck?', opts: ds.map((id) => ({ id, label: DECK_NAME[id], card: { deck: id, id: '' } })), def: ds[0] }));
         break;
       }

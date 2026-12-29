@@ -5,7 +5,7 @@ import { diff, problems } from '../shared/setup.ts';
 import type { Card, Content, DeckId, Fx, Group, Space, Stock } from '../shared/types.ts';
 import { Boards, Face } from './board.tsx';
 import { DeedCard, GameCard } from './cards.tsx';
-import { GAP, geometry, SIZE, type Cell } from './geo.ts';
+import { geometry, type Cell } from './geo.ts';
 import { hasIcon, Icon, ICON_NAMES, spaceIcon, Sprites } from './icons.tsx';
 import { Logo } from './lobby-logo.tsx';
 import { Pieces } from './admin-pieces.tsx';
@@ -145,7 +145,7 @@ function Board({ c, def, edit }: Props) {
   const base = def.spaces.find((z) => z.id === x?.id);
   return <div class="cols">
     <section class="col boardcol"><div class="bar"><button class={b === 0 ? 'on' : ''} onClick={() => setB(0)}>Board 1</button><button class={b === 1 ? 'on' : ''} onClick={() => setB(1)}>Board 2</button><span class="hint">{swap ? 'Click the space to swap places with.' : 'Click a space to change it.'}</span></div>
-      <svg class={'mini' + (swap ? ' swap' : '')} viewBox={`${b * (SIZE + GAP)} 0 ${SIZE} ${SIZE}`}><Boards geo={geo} content={c} />{geo.cells.filter((k) => k.board === b).map((k) => <rect key={k.key} class={k.key === key ? 'sel' : ''} x={-k.w / 2} y={-k.h / 2} width={k.w} height={k.h} transform={`translate(${k.x} ${k.y}) rotate(${k.r})`} onClick={() => click(k)}><title>{k.space.name}</title></rect>)}</svg></section>
+      <svg class={'mini' + (swap ? ' swap' : '')} viewBox={`${geo.boards[b].x} 0 ${geo.boards[b].w || 1} ${geo.boards[b].h || 1}`}><Boards geo={geo} content={c} />{geo.cells.filter((k) => k.board === b).map((k) => <rect key={k.key} class={k.key === key ? 'sel' : ''} x={-k.w / 2} y={-k.h / 2} width={k.w} height={k.h} transform={`translate(${k.x} ${k.y}) rotate(${k.r})`} onClick={() => click(k)}><title>{k.space.name}</title></rect>)}</svg></section>
     <section class="col editor">{x && cell ? <div class="edit">
       <div class="preview two"><svg viewBox={`${-cell.w / 2 - 4} ${-cell.h / 2 - 4} ${cell.w + 8} ${cell.h + 8}`} height="220"><Face works={c.rules.bonusWorks === true} cell={{ ...cell, x: 0, y: 0, r: 0, station: false }} groups={groups} /></svg>{x.price !== undefined && <DeedCard content={c} space={x} />}</div>
       <Row label="Name"><input value={x.name} onInput={(e) => put((s) => { s.name = e.currentTarget.value; })} /></Row>

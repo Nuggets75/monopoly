@@ -1,7 +1,8 @@
 import { useState } from 'preact/hooks';
 import type { DeckId } from '../shared/types.ts';
 import { DECK_LABEL } from '../shared/schema.ts';
-import { cardOf } from './cards.tsx';
+import { cardOf, GameCard } from './cards.tsx';
+import { BACK, USED } from './decks.ts';
 import { Piece } from './icons.tsx';
 import { CardSwitches, RuleForm } from './rules.tsx';
 import { bump, remember, send, usd, use } from './store.ts';
@@ -44,6 +45,18 @@ export function RulesDialog({ close }: { close: () => void }) {
   return <div class="veil" onClick={(e) => { if (e.target === e.currentTarget) close(); }}><div class="dialog rules" role="dialog" aria-label="Rules and cards">
     <header><h2>Rules and cards</h2><nav class="tabs"><button class={tab === 'rules' ? 'on' : ''} onClick={() => setTab('rules')}>Rules of this game</button><button class={tab === 'cards' ? 'on' : ''} onClick={() => setTab('cards')}>All cards</button></nav><button class="x" aria-label="Close" onClick={close}>x</button></header>
     <div class="scroll">{tab === 'rules' ? <><RuleForm rules={c.rules} base={c.rules} /><p class="hint credits">Many of the symbols are by Lorc, Delapouite and others from <a href="https://game-icons.net" target="_blank" rel="noreferrer">game-icons.net</a> (<a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noreferrer">CC BY 3.0</a>, changed), others from Openclipart.</p></> : <CardSwitches content={c} off={[]} />}</div>
+  </div></div>;
+}
+
+/** the used cards of every deck, the last one first */
+export function PilesDialog({ deck, host }: { deck: DeckId; host: boolean }) {
+  const s = use(), v = s.s!, c = s.content!, k = v.piles[deck], back = !USED.includes(deck) && deck !== 'global', close = () => { s.pile = null; bump(); };
+  const l = [...(k?.out ?? [])].reverse();
+  return <div class="veil" onClick={(e) => { if (e.target === e.currentTarget) close(); }}><div class="dialog piles" role="dialog" aria-label="Discard piles">
+    <header><h2>Discard piles</h2><button class="x" aria-label="Close" onClick={close}>x</button></header>
+    <nav class="decks">{([...USED, 'global', 'works', 'emp'] as DeckId[]).filter((d) => v.piles[d]).map((d) => <button class={d === deck ? 'on' : ''} style={{ '--c': BACK[d].color }} onClick={() => { s.pile = d; bump(); }}><b>{BACK[d].label}</b><small>{v.piles[d].out.length} used, {v.piles[d].draw} left</small></button>)}</nav>
+    <p class="hint">{back ? `Used ${BACK[deck].label} cards go straight back into the deck.` : 'When the deck is empty, its used cards are shuffled and become the new deck.'}{host && l.length > 0 && <button onClick={() => T({ tool: 'refill', deck })}>Shuffle them in now</button>}</p>
+    <div class="scroll">{l.length ? <div class="used">{l.map((id, i) => { const card = cardOf(c, id)?.card; return card && <GameCard key={l.length - i} card={card} deck={deck} rules={c.rules} small />; })}</div> : <p class="none">{back ? 'There is no discard pile for this deck.' : 'No used cards yet.'}</p>}</div>
   </div></div>;
 }
 

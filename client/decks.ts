@@ -2,7 +2,7 @@
 import type { Content, DeckId } from '../shared/types.ts';
 import { DECK_LABEL } from '../shared/schema.ts';
 import { ART } from './art.ts';
-import { GAP, SIZE, type Geo } from './geo.ts';
+import { SIZE, type Geo, type Rect } from './geo.ts';
 
 export const BACK: Record<DeckId, { color: string; icon: string; tint?: string; label: string; /** the tint of the printed symbol */ print?: string }> = {
   chance: { color: '#f08a24', icon: 'chance', tint: '#fff', print: '#d8171e', label: 'Chance' },
@@ -15,19 +15,32 @@ export const BACK: Record<DeckId, { color: string; icon: string; tint?: string; 
   emp: { color: '#a48ad8', icon: 'emp', label: 'Employees' },
   global: { color: '#8a3fc0', icon: 'globe', label: 'Global Events' },
 };
-export interface Spot { key: string; deck: DeckId; /** a place for an active Global Event */ slot?: number; x: number; y: number; r: number; w: number; h: number }
+export interface Spot { key: string; deck: DeckId; kind: 'draw' | 'out' | 'event'; /** a place for an active Global Event */ slot?: number; x: number; y: number; r: number; w: number; h: number }
 const ROUND: DeckId[] = ['works', 'chance', 'shady', 'roll3', 'emp', 'cc', 'shen', 'travel'];
+/** used cards lie open on the board next to the others. Employees and Public Works go back into their deck instead */
+export const USED: DeckId[] = ['chance', 'shady', 'roll3', 'travel', 'shen', 'cc'];
+/** a card has the same size everywhere, only the active events lie there larger */
+const CARD = 156, FLAT = 0.62, PAD = 34;
+export const HEAD = 34;
+/** the part of the mat that belongs to the Global Events starts here */
+export const split = (m: Rect) => m.x + PAD + 3 * (CARD + 20) + 14;
 
-/** eight decks around the middle of the first board, the Global Events and the active ones in the middle of the second */
+/** eight decks around the middle of the first board. The discard piles and the Global Events have a board of their own */
 export function spots(geo: Geo, content: Content): Spot[] {
-  const a = geo.hole[0].size, w = a * 0.25, out: Spot[] = ROUND.map((deck, i) => {
-    const t = i * 45, p = [[0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1], [1, 0], [1, 1]][i], q = a * 0.355 * (t % 90 ? 0.86 : 1);
-    return { key: deck, deck, x: SIZE / 2 + p[0] * q, y: SIZE / 2 + p[1] * q, r: t % 90 ? (p[0] * p[1] > 0 ? -45 : 45) : p[0] ? -90 * p[0] : 0, w, h: w * 0.62 };
+  const a = geo.hole[0].size, w = Math.min(CARD, a * 0.27), h = w * FLAT, m = geo.mat, out: Spot[] = [];
+  if (geo.rings[0].length) ROUND.forEach((deck, i) => {
+    const t = i * 45, p = [[0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1], [1, 0], [1, 1]][i], q = a * (t % 90 ? 0.325 : 0.36);
+    out.push({ key: deck, deck, kind: 'draw', x: SIZE / 2 + p[0] * q, y: SIZE / 2 + p[1] * q, r: t % 90 ? (p[0] * p[1] > 0 ? -45 : 45) : p[0] ? -90 * p[0] : 0, w, h });
   });
-  if (geo.rings[1].length) {
-    const s = geo.hole[1].size, n = 1 + Math.max(0, Math.min(5, Number(content.rules.maxEvents) || 0)), ew = Math.min(s * 0.3, (s * 0.96) / (n * 1.06));
-    for (let i = 0; i < n; i++) out.push({ key: i ? 'event' + i : 'global', deck: 'global', slot: i ? i - 1 : undefined, x: SIZE + GAP + SIZE / 2 + (i - (n - 1) / 2) * ew * 1.06, y: SIZE / 2 + s * 0.3, r: 0, w: ew, h: ew * 0.62 });
-  }
+  const ch = CARD * FLAT, row = (m.h - HEAD - 16) / 2, y = (k: number) => m.y + HEAD + 8 + row * (k + 0.5) - 8, left = split(m);
+  USED.forEach((deck, i) => out.push({ key: 'out-' + deck, deck, kind: 'out', x: m.x + PAD + (CARD + 20) * ((i % 3) + 0.5), y: y(Math.floor(i / 3)), r: 0, w: CARD, h: ch }));
+  const x = left + PAD - 14 + CARD / 2;
+  out.push({ key: 'global', deck: 'global', kind: 'draw', x, y: y(0), r: 0, w: CARD, h: ch }, { key: 'out-global', deck: 'global', kind: 'out', x, y: y(1), r: 0, w: CARD, h: ch });
+  // the events that are on: as large as the room allows
+  const n = Math.max(0, Math.min(8, Number(content.rules.maxEvents) || 0)), x0 = x + CARD / 2 + 26, rw = m.x + m.w - PAD - x0, rh = 2 * row - 26;
+  let best = { w: 0, c: 1, r: 1 };
+  for (let c = 1; c <= n; c++) { const r = Math.ceil(n / c), s = Math.min(rw / c - 14, (rh / r - 12) / FLAT); if (s > best.w) best = { w: s, c, r }; }
+  for (let i = 0; i < n; i++) out.push({ key: 'event' + i, deck: 'global', kind: 'event', slot: i, x: x0 + rw * ((i % best.c) + 0.5) / best.c, y: m.y + HEAD + 8 + rh * (Math.floor(i / best.c) + 0.5) / best.r + 4, r: 0, w: best.w, h: best.w * FLAT });
   return out;
 }
 
@@ -44,7 +57,7 @@ function sheet(key: string, paint: (g: CanvasRenderingContext2D) => Promise<unkn
   }
   return c;
 }
-const picture = (icon: string, tint = '#111') => new Promise<HTMLImageElement>((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="400" height="400" color="${tint}">${ART[icon]}</svg>`); });
+export const picture = (icon: string, tint = '#111', inner = '#f6f4ea') => new Promise<HTMLImageElement>((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="400" height="400" color="${tint}" style="--out:${tint};--in:${inner}">${ART[icon]}</svg>`); });
 
 export function backOf(deck: DeckId, ready: () => void): HTMLCanvasElement {
   const b = BACK[deck];

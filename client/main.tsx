@@ -6,13 +6,13 @@ import { Action, Belongings, Events, Log, OpenSpace, Players } from './panels.ts
 import { setVolume, volume } from './sound.ts';
 import { Stage } from './stage.tsx';
 import { bump, connect, send, st, use } from './store.ts';
-import { GameOver, RulesDialog, Tools } from './tools.tsx';
+import { GameOver, PilesDialog, RulesDialog, Tools } from './tools.tsx';
 import { TradeDialog } from './trade.tsx';
 
 function Game() {
   const s = use(), v = s.s!, host = s.lobby?.host === s.me, [box, setBox] = useState<'' | 'tools' | 'rules' | 'trade'>(''), [to, setTo] = useState<string | undefined>(), [pane, setPane] = useState<'do' | 'mine' | 'all' | 'log'>('do'), [vol, setVol] = useState(volume()), [sure, setSure] = useState(false);
   useEffect(() => { if (s.mine.length) setPane('do'); }, [s.mine[0]?.id]);
-  useEffect(() => { const f = (e: KeyboardEvent) => { if (e.key === 'Escape') { setBox(''); s.open = null; s.pickSpace = null; bump(); } }; addEventListener('keydown', f); return () => removeEventListener('keydown', f); }, []);
+  useEffect(() => { const f = (e: KeyboardEvent) => { if (e.key === 'Escape') { setBox(''); s.open = null; s.pile = null; s.pickSpace = null; bump(); } }; addEventListener('keydown', f); return () => removeEventListener('keydown', f); }, []);
   return <div class={'game pane-' + pane}>
     <header class="top">
       <b class="mark">INSANE</b><span>Round {v.round}</span><span>Table {s.lobby?.code}</span>
@@ -30,6 +30,7 @@ function Game() {
     {box === 'tools' && <Tools close={() => setBox('')} />}
     {box === 'rules' && <RulesDialog close={() => setBox('')} />}
     {box === 'trade' && <TradeDialog to={to} close={() => setBox('')} />}
+    {s.pile && <PilesDialog deck={s.pile} host={host} />}
     {v.over && !s.busy && <GameOver />}
   </div>;
 }

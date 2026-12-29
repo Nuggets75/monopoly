@@ -52,6 +52,16 @@ class Table {
 const calm = (x: Table) => { x.g.s.piles.chance.draw = [x.g.c.decks.chance.find((c) => c.title === 'New Investor!')!.id]; };
 const MENU = 'Your turn', AFTER = 'Anything else?', RIDE = 'You rolled the bus', NEXT = 'Play another voucher?';
 
+{ // an empty deck: the used cards are shuffled in, for every deck that has a discard pile
+  for (const deck of ['chance', 'cc', 'shen', 'shady', 'roll3', 'travel', 'global'] as const) {
+    const t = new Table({}, 'arctic', []), k = t.g.s.piles[deck], all = [...k.draw];
+    k.out = all.slice(0, 5); k.draw = all.slice(5, 6);
+    const one = t.g.pull(deck); t.read();
+    ok(`${deck}: the last card empties the deck and the five used cards become the new one`, one === all[5] && t.g.s.piles[deck].out.length === 0 && [...t.g.s.piles[deck].draw].sort().join() === all.slice(0, 5).sort().join() && t.log.some((x) => /is empty\. Its 5 used cards are shuffled in/.test(x)), [t.g.s.piles[deck], t.log.at(-1)]);
+  }
+  const t = new Table({}, 'arctic', []), k = t.g.s.piles.chance; k.draw = []; k.out = [];
+  ok('no cards at all is no problem', t.g.pull('chance') === null);
+}
 { // the example: one forward, do the space, one back, do the space
   const t = new Table({}, 'arctic', [PLUS1, BACK1, BUS]), cash = t.p.cash;
   t.to(MENU).use(PLUS1);

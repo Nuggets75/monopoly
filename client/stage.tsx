@@ -7,10 +7,10 @@ import { Boards, Discs, FlatDecks, Marks, RIM, standing } from './board.tsx';
 import { css, fit, mix, project, unproject, type Cam } from './cam.ts';
 import { cardOf, Die, GameCard } from './cards.tsx';
 import { BACK, backOf, faceOf, spots, type Spot } from './decks.ts';
-import { diceTray, type DieSpec } from './dice3d.ts';
-import { GAP, SIZE, type Geo } from './geo.ts';
+import type { DieSpec } from './dice3d.ts';
+import { SIZE, type Geo } from './geo.ts';
 import { Piece } from './icons.tsx';
-import { look, remember, send, st, usd, use } from './store.ts';
+import { bump, look, remember, ROLL, send, st, usd, use } from './store.ts';
 import { Table3D, type Building, type Pile } from './table3d.ts';
 
 type Mode = 'board' | 'close' | 'all' | 'free';
@@ -52,18 +52,49 @@ export function Stage() {
   useEffect(() => { table.current?.pawns(men.map((m) => ({ id: m.p.id, token: m.p.token, color: m.p.color, x: m.x, y: m.y, s: m.s, jail: m.p.jail > 0, on: view.turn === m.p.id && !view.over })), !s.busy); }, [who, flat, !!view.over]);
   useEffect(() => { table.current?.buildings(town(geo, view, s.content!)); }, [view.deeds, geo]);
 
-  const places = useMemo(() => spots(geo, s.content!), [geo, s.content]), count = (q: Spot) => (q.slot === undefined ? view.piles[q.deck]?.draw ?? 0 : view.events[q.slot] ? 1 : 0);
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const places = useMemo(() => spots(geo, s.content!), [geo, s.content]), used = (q: Spot) => view.piles[q.deck]?.out ?? [], count = (q: Spot) => (q.kind === 'draw' ? view.piles[q.deck]?.draw ?? 0 : q.kind === 'out' ? used(q).length : view.events[q.slot!] ? 1 : 0);
+  /** the card that lies open on a place */
+  const shown = (q: Spot) => { const id = q.kind === 'out' ? used(q).at(-1) : q.kind === 'event' ? view.events[q.slot!]?.id : undefined; return id ? cardOf(s.content!, id)?.card : undefined; };
   const pile = (q: Spot): Pile => {
-    const ready = () => table.current?.repaint(top), e = q.slot === undefined ? null : view.events[q.slot], c = e && cardOf(s.content!, e.id)?.card, top: HTMLCanvasElement = c ? faceOf(c.id, c.title, c.text, q.deck, ready) : backOf(q.deck, ready);
-    return { key: q.key, x: q.x, y: q.y, r: q.r, w: q.w * 0.88, h: q.h * 0.88, n: count(q), top };
+    const ready = () => table.current?.repaint(top), c = shown(q), top: HTMLCanvasElement = c ? faceOf(c.id, c.title, c.text, q.deck, ready) : backOf(q.deck, ready);
+    return { key: q.key, x: q.x, y: q.y, r: q.r, w: q.w * 0.9, h: q.h * 0.9, n: count(q), top };
   };
-  useEffect(() => { table.current?.piles(places.map(pile)); }, [places, places.map(count).join(), view.events.map((e) => e.id).join(), flat]);
+  const lay = useRef<Map<string, Pile>>(new Map()), lands = useRef(0);
+  useEffect(() => {
+    const t = table.current, now = places.map(pile), was = lay.current, me = ++lands.current;
+    if (!t) return;
+    // a used card goes from the piece to its pile, and the used cards go back to an empty deck
+    const late = new Map<string, Pile>();
+    if (was.size && !calm) for (const p of now) {
+      const b = was.get(p.key), q = places.find((x) => x.key === p.key)!, m = men.find((x) => x.p.id === view.turn);
+      if (!b || q.kind !== 'out') continue;
+      if (p.n === b.n + 1 && m) { t.deal(p, m, true); late.set(p.key, b); }
+      const deck = now.find((x) => x.key === q.deck);
+      if (!p.n && b.n > 1 && deck) for (let i = 0; i < Math.min(6, b.n); i++) t.deal(b, deck, false, i * 70);
+    }
+    lay.current = new Map(now.map((p) => [p.key, p]));
+    t.piles(now.map((p) => late.get(p.key) ?? p));
+    if (late.size) setTimeout(() => { if (lands.current === me) table.current?.piles(now); }, 620);
+  }, [places, places.map((q) => `${count(q)}${shown(q)?.id ?? ''}`).join(), flat]);
   // a card I draw goes to my piece. The cards of others are shown large, coming from their deck
-  useEffect(() => { const x = s.spot, m = x && men.find((q) => q.p.id === x.p), q = x && places.find((y) => y.key === x.deck); if (x && x.act === 'draws' && x.p === s.me && m && q && !matchMedia('(prefers-reduced-motion: reduce)').matches) table.current?.deal(pile(q), m); }, [s.spot?.n]);
+  useEffect(() => { const x = s.spot, m = x && men.find((q) => q.p.id === x.p), q = x && places.find((y) => y.key === x.deck); if (x && x.act === 'draws' && x.p === s.me && m && q && !calm) table.current?.deal(pile(q), m); }, [s.spot?.n]);
   const wide = size.w - size.h > 170, foot = wide ? 0 : 38;
   const active = view.players.find((p) => p.id === (s.busy && s.moved ? s.moved : view.turn)) ?? view.players[0];
   const cell = active && (geo.at.get(`${active.track}:${active.pos}`) ?? geo.bySpace.get(active.pos)?.[0]);
   const b = board ?? cell?.board ?? 0;
+  // dice are thrown into the middle of the board, or to where the camera looks
+  useEffect(() => {
+    const d = s.dice, t = table.current, c = cam.current;
+    if (!t || !size.w) return;
+    if (!d) { t.pickUp(); return; }
+    const on = geo.boards[b], mid: [number, number] = [on.x + on.w / 2, on.y + on.h / 2], p = project(c, size.w, size.h, ...mid), seen = on.w > 0 && (mode === 'board' || mode === 'all') || on.w > 0 && p[0] > size.w * 0.12 && p[0] < size.w * 0.88 && p[1] > size.h * 0.12 && p[1] < size.h * 0.88;
+    const [x, y] = seen ? mid : unproject(c, size.w, size.h, size.w / 2, size.h * 0.66);
+    t.roll(diceOf(d), x, y, Math.max(76, (size.w < 600 ? 27 : 40) / c.k), -90 + (Math.random() - 0.5) * 80 + c.r, d.rolling ? ROLL : 0);
+    if (seen) return;
+    const n = setTimeout(() => table.current?.pickUp(), ROLL + 2400);
+    return () => clearTimeout(n);
+  }, [s.dice?.n, flat]);
   const paint = () => { const w = world.current; if (w) { w.style.willChange = 'transform'; w.style.transform = css(cam.current, size.w, size.h); clearTimeout(rest.current); rest.current = setTimeout(() => { if (world.current) world.current.style.willChange = 'auto'; }, 160) as unknown as number; } table.current?.view(cam.current); };
   const fly = (to: Cam) => {
     const calm = first.current || matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -77,8 +108,8 @@ export function Stage() {
   useEffect(() => {
     if (size.w < 10) return;
     const t = tilt ? TILT : 0;
-    if (mode === 'all') fly(fit(-RIM, -RIM, geo.width + 2 * RIM, SIZE + 2 * RIM, turn, t, size.w, size.h, 8, foot));
-    else if (mode === 'board') fly(fit(b * (SIZE + GAP) - RIM, -RIM, SIZE + 2 * RIM, SIZE + 2 * RIM, turn, t, size.w, size.h, 8, foot));
+    if (mode === 'all') fly(fit(-RIM, -RIM, geo.width + 2 * RIM, geo.height + 2 * RIM, turn, t, size.w, size.h, 8, foot));
+    else if (mode === 'board') fly(b ? fit(geo.mat.x - RIM, -RIM, geo.mat.w + 2 * RIM, geo.height + 2 * RIM, turn, t, size.w, size.h, 8, foot) : fit(-RIM, -RIM, SIZE + 2 * RIM, SIZE + 2 * RIM, turn, t, size.w, size.h, 8, foot));
     else if (mode === 'close' && cell) fly({ x: cell.x, y: cell.y, k: Math.max(0.7, Math.min(size.w, size.h) / 820), r: turn, t, ox: 0, oy: size.h * 0.05 });
     else fly({ ...cam.current, r: turn, t });
   }, [mode === 'free' ? 'free' : mode, b, size.w, size.h, turn, tilt, geo, mode === 'close' ? cell?.key : '']);
@@ -134,11 +165,11 @@ export function Stage() {
   return (
     <div class={'stage' + (can || pickTool ? ' choosing' : '')} ref={box} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onPointerLeave={() => { setHover(null); setOver(null); }}>
       <div class="world" ref={world}>
-        <svg width={geo.width} height={SIZE} viewBox={`0 0 ${geo.width} ${SIZE}`}>
+        <svg width={geo.width} height={geo.height} viewBox={`0 0 ${geo.width} ${geo.height}`}>
           <Boards geo={geo} content={s.content!} />
           <Owned geo={geo} deeds={view.deeds} players={view.players} flat={flat} />
-          {flat && <FlatDecks list={places} count={count} title={(q) => cardOf(s.content!, view.events[q.slot ?? 0]?.id)?.card.title ?? ''} />}
-          <g class="hits decks">{places.map((q) => <rect key={q.key} x={-q.w / 2} y={-q.h / 2} width={q.w} height={q.h} transform={`translate(${q.x} ${q.y}) rotate(${q.r})`} onPointerLeave={() => setOver(null)} onPointerMove={(e) => { if (e.pointerType === 'mouse' && !drag.current.size) { const r = box.current!.getBoundingClientRect(); setHover(null); setOver({ q, x: e.clientX - r.left, y: e.clientY - r.top }); } }} onClick={(e) => { if (moved.current < 7) { const r = box.current!.getBoundingClientRect(); setHover(null); setOver({ q, x: e.clientX - r.left, y: e.clientY - r.top }); } }} />)}</g>
+          {flat && <FlatDecks list={places} count={count} title={(q) => shown(q)?.title ?? ''} />}
+          <g class="hits decks">{places.map((q) => <rect key={q.key} x={-q.w / 2} y={-q.h / 2} width={q.w} height={q.h} transform={`translate(${q.x} ${q.y}) rotate(${q.r})`} onPointerLeave={() => setOver(null)} onPointerMove={(e) => { if (e.pointerType === 'mouse' && !drag.current.size) { const r = box.current!.getBoundingClientRect(); setHover(null); setOver({ q, x: e.clientX - r.left, y: e.clientY - r.top }); } }} onClick={() => { if (moved.current < 7) { setOver(null); s.pile = q.deck; bump(); } }} />)}</g>
           <g class="hits">{geo.cells.map((c) => {
             const id = c.space.id, pick = can?.has(id), here = cell?.key === c.key;
             return <rect key={c.key} class={(pick ? 'pick' : can ? 'off' : '') + (here ? ' here' : '') + (s.open === id || open.has(id) ? ' open' : '')} x={-c.w / 2} y={-c.h / 2} width={c.w} height={c.h} transform={`translate(${c.x} ${c.y}) rotate(${c.r})`}
@@ -155,16 +186,18 @@ export function Stage() {
         {hd?.works && <span>With {cardOf(s.content!, hd.works.id)?.card.title}</span>}
       </div>}
       {over && !hover && moved.current < 7 && <div class="tip" style={{ left: Math.min(over.x + 16, size.w - 236), top: Math.min(over.y + 16, size.h - 90) }}>{(() => {
-        const q = over.q, e = q.slot === undefined ? null : view.events[q.slot], c = e && cardOf(s.content!, e.id)?.card, k = view.piles[q.deck], last = k?.out.length ? cardOf(s.content!, k.out[k.out.length - 1])?.card : null;
-        return q.slot !== undefined ? <><b>{c ? c.title : 'Free place'}</b><span>{c ? c.text : 'For a Global Event that stays'}</span></> : <><b>{BACK[q.deck].label}</b><span>{k?.draw ?? 0} {k?.draw === 1 ? 'card' : 'cards'} left, {k?.out.length ?? 0} used</span>{last && <span>Last used: {last.title}</span>}</>;
+        const q = over.q, c = shown(q), k = view.piles[q.deck], n = k?.out.length ?? 0;
+        if (q.kind === 'event') return <><b>{c ? c.title : 'Free place'}</b><span>{c ? c.text : 'For a Global Event that stays'}</span></>;
+        if (q.kind === 'out') return <><b>{BACK[q.deck].label}, used</b>{c ? <><span>{n === 1 ? '1 card' : `${n} cards, on top:`}</span><span><u>{c.title}</u> {c.text}</span></> : <span>No used cards yet</span>}</>;
+        return <><b>{BACK[q.deck].label}</b><span>{k?.draw ?? 0} {k?.draw === 1 ? 'card' : 'cards'} left{n > 0 && `, ${n} used`}</span></>;
       })()}</div>}
-      <DiceTray mid={mode === 'board'} />
+      <Rolled />
       <Spotlight from={(deck) => { const q = places.find((y) => y.key === deck); if (!q || !size.w) return null; const p = project(cam.current, size.w, size.h, q.x, q.y); return { x: Math.max(-size.w, Math.min(size.w, p[0] - size.w / 2)), y: p[1] - size.h / 2, r: q.r + cam.current.r, k: q.w * cam.current.k / Math.min(330, size.w * 0.86) }; }} />
       <div class="banners" aria-live="polite">{s.banners.map((x) => { const p = view.players.find((y) => y.id === x.p); return <div key={x.id} class={'banner ' + (x.tone ?? '')}>{p && <Piece token={p.token} color={p.color} size={34} />}<span><b>{x.title}</b>{x.text && <small>{x.text}</small>}</span></div>; })}</div>
       <div class={'cams overlay' + (wide ? ' tall' : '')}>
         <button class={mode === 'board' && board === null ? 'on' : ''} onClick={() => choose('board')} title="Whole board of the player whose turn it is">Follow</button>
         <button class={mode === 'close' ? 'on' : ''} onClick={() => choose('close')} title="Close to the moving piece">Close</button>
-        {geo.width > SIZE && <><button class={mode === 'board' && board === 0 ? 'on' : ''} onClick={() => choose('board', 0)}>Board 1</button><button class={mode === 'board' && board === 1 ? 'on' : ''} onClick={() => choose('board', 1)}>Board 2</button><button class={mode === 'all' ? 'on' : ''} onClick={() => choose('all')}>Both</button></>}
+        {<><button class={mode === 'board' && board === 0 ? 'on' : ''} onClick={() => choose('board', 0)}>Board 1</button><button class={mode === 'board' && board === 1 ? 'on' : ''} onClick={() => choose('board', 1)}>{geo.boards[1].w ? 'Board 2' : 'Cards'}</button><button class={mode === 'all' ? 'on' : ''} onClick={() => choose('all')}>Both</button></>}
         <button class={tilt ? 'on' : ''} aria-pressed={tilt} onClick={() => { setTilt(!tilt); remember.set('tilt', tilt ? '0' : '1'); }} title="Look at the board from the side or from above">Tilt</button>
         <button onClick={() => { setTurn(turn + 90); remember.set('turn', String((turn + 90) % 360)); }} title="Turn the board">Turn</button>
       </div>
@@ -174,18 +207,14 @@ export function Stage() {
   );
 }
 
-function DiceTray({ mid }: { mid: boolean }) {
-  const s = use(), d = s.dice, ref = useRef<HTMLCanvasElement>(null), tray = useRef<ReturnType<typeof diceTray>>(null), [flat, setFlat] = useState(false), show = !!d && !s.spot && !s.bids, p = d && s.s!.players.find((x) => x.id === d.p);
-  const list = useMemo<DieSpec[]>(() => (d ? [...d.white.map((n) => ({ v: String(n), color: '#ffffff' })), ...d.extra.map((n) => ({ v: String(n), color: '#bcd8ff' })), ...(d.speed ? [{ v: d.speed, color: '#ff8f7f', speed: true }] : [])] : []), [d?.n]);
-  useEffect(() => () => { tray.current?.stop(); tray.current = null; }, []);
-  useEffect(() => { if (!show || !ref.current) return; tray.current ??= diceTray(ref.current); if (!tray.current) { setFlat(true); return; } tray.current.roll(list, d!.rolling ? 760 : 0); }, [d?.n, show]);
-  const sum = d ? d.white.reduce((a, x) => a + x, 0) + d.extra.reduce((a, x) => a + x, 0) + (Number(d.speed) || 0) : 0;
-  return (
-    <div class={'tray' + (mid ? ' mid' : '')} style={show ? undefined : { display: 'none' }}>
-      {flat ? <div class="row">{d?.white.map((n) => <Die n={n} size={54} />)}{d?.extra.map((n) => <Die n={n} size={54} color="#bcd8ff" />)}{d?.speed && <Die face={d.speed} size={54} color="#ff8f7f" />}</div> : <canvas ref={ref} style={{ width: Math.max(170, list.length * 82) }} />}
-      {d && p && <small>{d.rolling ? `${p.name} rolls` : <>{p.name}: <b>{sum}</b>{d.speed === 'M' ? ' and the next property' : d.speed === 'B' ? ' and the bus' : ''}</>}</small>}
-    </div>
-  );
+type Thrown = NonNullable<typeof st.dice>;
+const diceOf = (d: Thrown): DieSpec[] => [...d.white.map((n) => ({ v: String(n), color: d.why === 'Roll 3' ? 'blue' as const : 'white' as const })), ...d.extra.map((n) => ({ v: String(n), color: 'blue' as const })), ...(d.speed ? [{ v: d.speed, color: 'red' as const, speed: true }] : [])];
+/** what was rolled, to read at a glance */
+function Rolled() {
+  const s = use(), d = s.dice, p = d && s.s!.players.find((x) => x.id === d.p);
+  if (!d || !p) return null;
+  const sum = d.white.reduce((a, x) => a + x, 0) + d.extra.reduce((a, x) => a + x, 0) + (Number(d.speed) || 0);
+  return <div class="rolled"><Piece token={p.token} color={p.color} size={30} />{d.rolling ? <span>{p.name} rolls</span> : <>{diceOf(d).map((x) => <Die face={x.v} color={x.color} size={26} />)}{d.why !== 'Roll 3' && <b>{sum}</b>}{d.speed === 'M' ? <span class="plus">and the next property</span> : d.speed === 'B' ? <span class="plus">and the bus</span> : null}</>}</div>;
 }
 
 /** the card that was just drawn or played, or the bids of an auction */

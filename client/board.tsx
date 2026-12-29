@@ -2,8 +2,8 @@ import { memo } from 'preact/compat';
 import type { ComponentChildren } from 'preact';
 import type { Content, Deed, Player } from '../shared/types.ts';
 import type { View } from '../shared/protocol.ts';
-import { GAP, SIZE, spot, type Cell, type Geo } from './geo.ts';
-import { BACK, spots, type Spot } from './decks.ts';
+import { spot, type Cell, type Geo, type Rect } from './geo.ts';
+import { BACK, HEAD, split, spots, type Spot } from './decks.ts';
 import { light, spaceIcon } from './icons.tsx';
 
 const INK = '#111', MINT = '#aee0c8';
@@ -120,60 +120,67 @@ function Station({ cell }: { cell: Cell }) {
 
 export const RIM = 46;
 /** the wooden frame a board lies in */
-function Frame({ x, id }: { x: number; id: string }) {
-  const a = -RIM, b = SIZE + RIM, side = (p: string, g: string) => <path d={p} fill={`url(#${g}${id})`} />, stops = (dark: number) => <>{[['0', '#1c0e08'], ['.1', '#6a4028'], ['.32', '#55301e'], ['.7', '#41240f'], ['.9', '#5e3822'], ['1', '#160a05']].map(([o, c]) => <stop offset={o} stop-color={c} stop-opacity="1" style={{ filter: dark ? 'brightness(.8)' : undefined }} />)}</>;
-  return <g transform={`translate(${x} 0)`}>
+function Frame({ at, id }: { at: Rect; id: string }) {
+  const { w, h } = at, a = -RIM, b = w + RIM, e = h + RIM, side = (p: string, g: string) => <path d={p} fill={`url(#${g}${id})`} />, stops = () => <>{[['0', '#1c0e08'], ['.1', '#6a4028'], ['.32', '#55301e'], ['.7', '#41240f'], ['.9', '#5e3822'], ['1', '#160a05']].map(([o, c]) => <stop offset={o} stop-color={c} />)}</>;
+  return <g transform={`translate(${at.x} ${at.y})`}>
     <defs>
-      <linearGradient id={'wt' + id} x1="0" y1="0" x2="0" y2="1">{stops(0)}</linearGradient><linearGradient id={'wb' + id} x1="0" y1="1" x2="0" y2="0">{stops(0)}</linearGradient>
-      <linearGradient id={'wl' + id} x1="0" y1="0" x2="1" y2="0">{stops(0)}</linearGradient><linearGradient id={'wr' + id} x1="1" y1="0" x2="0" y2="0">{stops(0)}</linearGradient>
-      <radialGradient id={'sh' + id} cx=".5" cy=".5" r=".5"><stop offset=".86" stop-color="#000" stop-opacity=".62" /><stop offset="1" stop-color="#000" stop-opacity="0" /></radialGradient>
+      <linearGradient id={'wt' + id} x1="0" y1="0" x2="0" y2="1">{stops()}</linearGradient><linearGradient id={'wb' + id} x1="0" y1="1" x2="0" y2="0">{stops()}</linearGradient>
+      <linearGradient id={'wl' + id} x1="0" y1="0" x2="1" y2="0">{stops()}</linearGradient><linearGradient id={'wr' + id} x1="1" y1="0" x2="0" y2="0">{stops()}</linearGradient>
     </defs>
-    {[60, 44, 30, 18, 8].map((q) => <rect x={a - q + 8} y={a - q + 22} width={b - a + 2 * q} height={b - a + 2 * q} rx={q + 8} fill="#000" opacity=".1" />)}
-    {side(`M${a} ${a}H${b}L${SIZE} 0H0z`, 'wt')}{side(`M${a} ${b}H${b}L${SIZE} ${SIZE}H0z`, 'wb')}{side(`M${a} ${a}V${b}L0 ${SIZE}V0z`, 'wl')}{side(`M${b} ${a}V${b}L${SIZE} ${SIZE}V0z`, 'wr')}
-    <path d={`M${a} ${a}L0 0M${b} ${a}L${SIZE} 0M${a} ${b}L0 ${SIZE}M${b} ${b}L${SIZE} ${SIZE}`} stroke="#160a05" stroke-width="1.6" opacity=".8" />
-    <rect x={a} y={a} width={b - a} height={b - a} rx="3" fill="none" stroke="#120804" stroke-width="2.5" />
+    {[60, 44, 30, 18, 8].map((q) => <rect x={a - q + 8} y={a - q + 22} width={b - a + 2 * q} height={e - a + 2 * q} rx={q + 8} fill="#000" opacity=".1" />)}
+    {side(`M${a} ${a}H${b}L${w} 0H0z`, 'wt')}{side(`M${a} ${e}H${b}L${w} ${h}H0z`, 'wb')}{side(`M${a} ${a}V${e}L0 ${h}V0z`, 'wl')}{side(`M${b} ${a}V${e}L${w} ${h}V0z`, 'wr')}
+    <path d={`M${a} ${a}L0 0M${b} ${a}L${w} 0M${a} ${e}L0 ${h}M${b} ${e}L${w} ${h}`} stroke="#160a05" stroke-width="1.6" opacity=".8" />
+    <rect x={a} y={a} width={b - a} height={e - a} rx="3" fill="none" stroke="#120804" stroke-width="2.5" />
   </g>;
 }
 /** both boards without anything that moves. Drawn once per content */
 export const Boards = memo(function Boards({ geo, content }: { geo: Geo; content: Content }) {
   const groups = new Map(content.groups.map((g) => [g.id, g]));
-  const two = geo.rings[1].length > 0;
+  const m = geo.mat, places = spots(geo, content), line = split(m);
   return <g>
-    {(two ? [0, 1] : [0]).map((b) => {
-      const off = b * (SIZE + GAP), hole = geo.hole[b];
+    {[1, 0].filter((b) => geo.rings[b].length).map((b) => <Frame key={'f' + b} at={geo.boards[b]} id={String(b)} />)}
+    <Frame at={m} id="m" />
+    {[0, 1].filter((b) => geo.rings[b].length).map((b) => {
+      const { x, w } = geo.boards[b], hole = geo.hole[b];
       return <g key={b}>
-        <Frame x={off} id={String(b)} />
-        <rect x={off} y="0" width={SIZE} height={SIZE} fill="#111" />
-        {geo.rings[b].map((r) => <rect x={off + r.x - r.band + 1.5} y={r.x - r.band + 1.5} width={r.size + 2 * r.band - 3} height={r.size + 2 * r.band - 3} fill={r.track.color} stroke={INK} stroke-width="3" />)}
-        <rect x={off + hole.x - 2} y={hole.x - 2} width={hole.size + 4} height={hole.size + 4} fill={MINT} stroke={INK} stroke-width="2.4" />
-        <Center b={b} x={off + SIZE / 2} size={hole.size} />
+        <rect x={x} y="0" width={w} height={w} fill="#111" />
+        {geo.rings[b].map((r) => <rect x={x + r.x - r.band + 1.5} y={r.x - r.band + 1.5} width={r.size + 2 * r.band - 3} height={r.size + 2 * r.band - 3} fill={r.track.color} stroke={INK} stroke-width="3" />)}
+        <rect x={x + hole.x - 2} y={hole.x - 2} width={hole.size + 4} height={hole.size + 4} fill={MINT} stroke={INK} stroke-width="2.4" />
+        <Logo x={x + w / 2} y={w / 2} size={b ? Math.max(hole.size * 1.05, 330) : hole.size} />
       </g>;
     })}
-    {spots(geo, content).map((q) => <Print key={q.key} s={q} />)}
+    <rect x={m.x} y={m.y} width={m.w} height={m.h} fill={MINT} stroke={INK} stroke-width="3" />
+    <path d={`M${line} ${m.y}v${m.h}`} stroke={INK} stroke-width="2.4" />
+    {([['Discard piles', m.x, line], ['Global Events', line, m.x + m.w]] as const).map(([t, a, b]) => <text x={(a + b) / 2} y={m.y + HEAD - 2} font-family="Passion One" font-size="29" text-anchor="middle" letter-spacing="1" fill={INK}>{t}</text>)}
+    {places.map((q) => <Print key={q.key} s={q} />)}
     {[...geo.cells].sort((a, b) => Number(a.station && a.inner) - Number(b.station && b.inner)).map((c) => <Face key={c.key} cell={c} groups={groups} works={content.rules.bonusWorks === true} />)}
   </g>;
 });
 /** what is printed under the decks */
-const Print = ({ s }: { s: Spot }) => { const b = BACK[s.deck], { w, h } = s; return <g transform={`translate(${s.x} ${s.y}) rotate(${s.r})`}>
-  <rect x={-w / 2} y={-h / 2} width={w} height={h} rx="5" fill="none" stroke={INK} stroke-width="2.4" stroke-dasharray="1 7" stroke-linecap="round" />
-  <g opacity={s.slot === undefined ? 1 : 0.4}><Pic id={b.icon} y={-4} s={h * 0.68} tint={b.print} /></g>
-  <text y={h / 2 - 7} font-size="12" font-weight="600" text-anchor="middle">{s.slot === undefined ? b.label : 'Active event'}</text>
+const Print = ({ s }: { s: Spot }) => { const b = BACK[s.deck], { w, h } = s, out = s.kind === 'out', mat = out || s.deck === 'global'; return <g transform={`translate(${s.x} ${s.y}) rotate(${s.r})`}>
+  <rect x={-w / 2} y={-h / 2} width={w} height={h} rx="5" fill="none" stroke={INK} stroke-width="2.6" stroke-dasharray="0 6.5" stroke-linecap="round" />
+  {[-1, 1].flatMap((x) => [-1, 1].map((y) => <circle cx={x * w / 2} cy={y * h / 2} r="3.4" fill={INK} />))}
+  <Pic id={b.icon} y={mat ? 0 : -5} s={h * (mat ? 0.72 : 0.68)} tint={b.print} />
+  {s.kind !== 'event' && <text y={mat ? h / 2 + 21 : h / 2 - 7} font-size={mat ? 16 : 12.5} font-weight="600" text-anchor="middle">{s.deck !== 'global' ? b.label : out ? 'Used' : 'Draw pile'}</text>}
 </g>; };
 /** the decks for browsers without 3D */
 export function FlatDecks({ list, count, title }: { list: Spot[]; count: (s: Spot) => number; title: (s: Spot) => string }) {
-  return <g>{list.map((s) => { const n = count(s), w = s.w * 0.88, h = s.h * 0.88, b = BACK[s.deck], lift = Math.min(9, n * 0.12); if (n > 0 && s.slot !== undefined) return <g key={s.key} transform={`translate(${s.x} ${s.y})`}><rect x={-w / 2} y={-h / 2} width={w} height={h} rx="3" fill="#f6f3e8" stroke={INK} stroke-width="1.5" /><text y="5" font-size={Math.min(17, w / title(s).length * 1.7)} font-weight="700" text-anchor="middle">{title(s)}</text></g>; return n > 0 ? <g key={s.key} transform={`translate(${s.x} ${s.y}) rotate(${s.r})`}>
-    <rect x={-w / 2 + 2} y={-h / 2 + 3} width={w} height={h} rx="3" fill="#000" opacity=".35" /><rect x={-w / 2} y={-h / 2} width={w} height={h} rx="3" fill="#d9d4c4" stroke={INK} stroke-width="1" />
-    <g transform={`translate(${-lift * 0.4} ${-lift})`}><rect x={-w / 2} y={-h / 2} width={w} height={h} rx="3" fill="#f6f3e8" stroke={INK} stroke-width="1" /><rect x={-w / 2 + 6} y={-h / 2 + 6} width={w - 12} height={h - 12} fill={b.color} /><Pic id={b.icon} y={0} s={h * 0.66} tint={b.tint} /></g>
-  </g> : null; })}</g>;
+  return <g>{list.map((s) => {
+    const n = count(s), w = s.w * 0.9, h = s.h * 0.9, b = BACK[s.deck], lift = Math.min(9, n * 0.12);
+    if (!n) return null;
+    return <g key={s.key} transform={`translate(${s.x} ${s.y}) rotate(${s.r})`}>
+      <rect x={-w / 2 + 2} y={-h / 2 + 3} width={w} height={h} rx="3" fill="#000" opacity=".35" /><rect x={-w / 2} y={-h / 2} width={w} height={h} rx="3" fill="#d9d4c4" stroke={INK} stroke-width="1" />
+      <g transform={`translate(${-lift * 0.4} ${-lift})`}><rect x={-w / 2} y={-h / 2} width={w} height={h} rx="3" fill="#f6f3e8" stroke={INK} stroke-width="1" />
+        {s.kind === 'draw' ? <><rect x={-w / 2 + 6} y={-h / 2 + 6} width={w - 12} height={h - 12} fill={b.color} /><Pic id={b.icon} y={0} s={h * 0.66} tint={b.tint} /></> : <Text s={title(s)} y={-h * 0.28} w={w * 0.9} size={w * 0.105} weight={700} up={false} />}</g>
+    </g>;
+  })}</g>;
 }
-function Center({ b, x, size }: { b: number; x: number; size: number }) {
-  return <g transform={`translate(${x} ${SIZE / 2})`}>
-    <g transform="rotate(-24)">
-      <rect x={-size * 0.27} y={-size * 0.07} width={size * 0.54} height={size * 0.14} fill="#b5161b" stroke={INK} stroke-width="4" />
-      <rect x={-size * 0.27 + 6} y={-size * 0.07 + 6} width={size * 0.54 - 12} height={size * 0.14 - 12} fill="none" stroke="#fff" stroke-width="2" />
-      <text y={size * 0.034} font-family="Passion One" font-size={size * 0.1} text-anchor="middle" fill="#fff" letter-spacing={size * 0.012}>INSANE</text>
-      {b > 0 && <text y={size * 0.125} font-size={size * 0.032} font-weight="500" text-anchor="middle" fill={INK}>SECOND BOARD</text>}
-    </g>
+/** the red sign in the middle of a board */
+function Logo({ x, y, size }: { x: number; y: number; size: number }) {
+  return <g transform={`translate(${x} ${y}) rotate(-24)`}>
+    <rect x={-size * 0.25} y={-size * 0.065} width={size * 0.5} height={size * 0.13} fill="#b5161b" stroke={INK} stroke-width="4" />
+    <rect x={-size * 0.25 + 6} y={-size * 0.065 + 6} width={size * 0.5 - 12} height={size * 0.13 - 12} fill="none" stroke="#fff" stroke-width="2" />
+    <text y={size * 0.032} font-family="Passion One" font-size={size * 0.093} text-anchor="middle" fill="#fff" letter-spacing={size * 0.011}>INSANE</text>
   </g>;
 }
 

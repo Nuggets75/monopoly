@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { DEPTH, type Cam } from './cam.ts';
+import { Dice, type DieSpec } from './dice3d.ts';
 import { light, makeRenderer, pieceMesh, pieceShape, shapeNow } from './scene.ts';
 
 export interface Pawn { id: string; token: string; color: string; x: number; y: number; /** radius of the base */ s: number; jail: boolean; on: boolean }
@@ -21,7 +22,8 @@ export class Table3D {
   private town = new Map<string, { sig: string; g: T.Group }>();
   private decks = new Map<string, { sig: string; g: T.Group; z: number }>();
   private tops = new Map<HTMLCanvasElement, T.CanvasTexture>();
-  private flights: { m: T.Object3D; from: T.Vector3; to: T.Vector3; r: number; t0: number }[] = [];
+  private flights: { m: T.Object3D; from: T.Vector3; to: T.Vector3; r: number; back: boolean; t0: number }[] = [];
+  private dice = new Dice(() => this.ask());
   private edge: T.MeshStandardMaterial[] | null = null;
   private now: Cam = { x: 0, y: 0, k: 1, r: 0, t: 0, ox: 0, oy: 0 };
   private w = 1; private h = 1; private asked = false; private mats = new Map<string, T.Material>();
@@ -30,6 +32,7 @@ export class Table3D {
     this.scene.remove(this.lamp);
     this.scene.add(this.tilt);
     this.tilt.add(this.lamp, this.lamp.target, this.world);
+    this.world.add(this.dice.group);
     this.lamp.position.set(-620, 760, 1500);
     this.lamp.shadow.mapSize.set(2048, 2048);
     this.lamp.shadow.normalBias = 0.6;
@@ -181,12 +184,15 @@ export class Table3D {
     }
     this.ask();
   }
-  /** one card goes from its deck to a player's piece */
-  deal(p: Pile, to: { x: number; y: number }) {
-    const m = this.cards(p.w, p.h, 1, p.top), from = new T.Vector3(p.x, -p.y, (this.decks.get(p.key)?.z ?? 0) + 1);
-    m.position.copy(from); m.rotation.z = -p.r * D;
+  /** the dice roll across the board and stay where they end. from: where the hand is, in degrees */
+  roll(l: DieSpec[], x: number, y: number, size: number, from: number, ms: number) { this.dice.throw(l, x, y, size, from * D, ms); this.ask(); }
+  pickUp() { this.dice.pickUp(); this.ask(); }
+  /** one card goes from its deck to a player's piece, or from the piece to the discard pile */
+  deal(p: Pile, to: { x: number; y: number }, back = false, late = 0) {
+    const m = this.cards(p.w, p.h, 1, p.top), at = new T.Vector3(p.x, -p.y, (this.decks.get(p.key)?.z ?? 0) + 1), man = new T.Vector3(to.x, -to.y, 60);
+    m.position.copy(at); m.rotation.z = -p.r * D; m.visible = false;
     this.world.add(m);
-    this.flights.push({ m, from, to: new T.Vector3(to.x, -to.y, 60), r: -p.r * D, t0: performance.now() });
+    this.flights.push({ m, from: back ? man : at, to: back ? at : man, r: -p.r * D, back, t0: performance.now() + late });
     this.ask();
   }
   /** models in the board's plane: x to the right, y to the inside of the board, z up. One unit = one board unit */
@@ -216,14 +222,17 @@ export class Table3D {
       if (!f.done) more = true;
     }
     this.flights = this.flights.filter((q) => {
-      const f = Math.min(1, (t - q.t0) / 640), e = f < 0.5 ? 2 * f * f : 1 - (2 - 2 * f) ** 2 / 2;
+      if (t < q.t0) { more = true; return true; }
+      q.m.visible = true;
+      const f = Math.min(1, (t - q.t0) / 640), g = q.back ? 1 - f : f, e = f < 0.5 ? 2 * f * f : 1 - (2 - 2 * f) ** 2 / 2;
       if (f >= 1) { this.world.remove(q.m); return false; }
       q.m.position.lerpVectors(q.from, q.to, e).setZ(q.from.z + (q.to.z - q.from.z) * e + 190 * Math.sin(Math.PI * f));
-      q.m.rotation.z = q.r * (1 - e);
-      q.m.scale.setScalar(1 - 0.72 * Math.max(0, f - 0.55) / 0.45);
+      q.m.rotation.z = q.r * (q.back ? e : 1 - e);
+      q.m.scale.setScalar(1 - 0.72 * Math.max(0, g - 0.55) / 0.45);
       more = true;
       return true;
     });
+    if (this.dice.frame(t)) more = true;
     this.r.render(this.scene, this.cam);
     if (more) this.ask();
   }

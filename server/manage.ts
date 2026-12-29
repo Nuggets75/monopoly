@@ -303,6 +303,7 @@ function tool(g: Game, a: any): string | null {
       return 'Which card?';
     }
     case 'event': { const e = s.events.find((y) => y.uid === a.uid); if (!e) return 'Which event?'; s.events.splice(s.events.indexOf(e), 1); g.toPile('global', e.id); return say(`the event "${g.card(e.id).title}" ends`); }
+    case 'refill': { const deck = a.deck as DeckId; if (!s.piles[deck]?.out.length) return 'There are no used cards'; g.refill(deck); return null; }
     case 'skip': if (!p) return 'Which player?'; p.skip = Math.max(0, Math.round(N(a.n))); return say(`${p.name} skips ${p.skip} turns`);
     case 'out': if (!p) return 'Which player?'; g.bankrupt(p, null); return null;
     case 'end': g.finish([...g.alive].sort((x, y) => g.worth(y) - g.worth(x))[0] ?? null, 'the host ended the game, highest net worth'); return null;

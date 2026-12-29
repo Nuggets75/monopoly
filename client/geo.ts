@@ -1,22 +1,28 @@
 import type { Content, Space, Track } from '../shared/types.ts';
 
-export const SIZE = 1800, GAP = 190;
+/** the first board is SIZE wide. The second one gets as big as its spaces need, so that they are as large as on the first */
+export const SIZE = 1800, GAP = 132;
+export interface Rect { x: number; y: number; w: number; h: number }
 export interface Cell { key: string; space: Space; track: Track; board: number; ring: number; x: number; y: number; w: number; h: number; r: number; side: number; corner: boolean; station: boolean; /** a transit station that leads outwards from here */ inner: boolean }
 export interface Ring { track: Track; x: number; size: number; d: number; band: number }
-export interface Geo { cells: Cell[]; at: Map<string, Cell>; bySpace: Map<string, Cell[]>; rings: Ring[][]; hole: { x: number; size: number }[]; width: number }
+export interface Geo { cells: Cell[]; at: Map<string, Cell>; bySpace: Map<string, Cell[]>; rings: Ring[][]; /** the empty middle of each board, from the edge of the board */ hole: { x: number; size: number }[]; /** where the boards lie */ boards: Rect[]; /** the board for discard piles and Global Events */ mat: Rect; width: number; height: number }
 
 export function geometry(c: Content): Geo {
   const spaces = new Map(c.spaces.map((x) => [x.id, x]));
-  const g: Geo = { cells: [], at: new Map(), bySpace: new Map(), rings: [[], []], hole: [], width: 0 };
+  const g: Geo = { cells: [], at: new Map(), bySpace: new Map(), rings: [[], []], hole: [], boards: [], mat: { x: 0, y: 0, w: 0, h: 0 }, width: 0, height: 0 };
   const count = new Map<string, number>();
   for (const t of c.tracks) for (const id of t.spaces) count.set(id, (count.get(id) ?? 0) + 1);
+  let full = SIZE, wide = 93;
   for (const board of [0, 1]) {
     const l = c.tracks.filter((t) => t.board === board).sort((a, b) => a.ring - b.ring);
-    if (!l.length) { g.hole.push({ x: 0, size: SIZE }); continue; }
-    const d = l.length >= 3 ? 181 : l.length === 2 ? 266 : 300, band = l.length >= 3 ? 17 : 19;
+    const small = board === 1 && g.rings[0].length > 0, d = small ? g.rings[0][0].d : l.length >= 3 ? 181 : l.length === 2 ? 266 : 300, band = small ? g.rings[0][0].band : l.length >= 3 ? 17 : 19;
+    if (small) full = Math.max(2 * l.length * (d + band) + 260, ...l.map((t, i) => 2 * i * (d + band) + 2 * band + 2 * d + (t.spaces.length / 4 - 1) * wide * (i ? 0.95 : 1)));
+    g.boards.push({ x: board * (SIZE + GAP), y: 0, w: l.length ? full : 0, h: l.length ? full : 0 });
+    if (!l.length) { g.hole.push({ x: 0, size: 0 }); continue; }
     let x = band;
     for (const t of l) {
-      const size = SIZE - 2 * x, n = Math.max(1, t.spaces.length / 4), cw = (size - 2 * d) / Math.max(1, n - 1), x1 = x + size, off = board * (SIZE + GAP);
+      const size = full - 2 * x, n = Math.max(1, t.spaces.length / 4), cw = (size - 2 * d) / Math.max(1, n - 1), x1 = x + size, off = board * (SIZE + GAP);
+      if (!board && !g.rings[0].length) wide = cw;
       g.rings[board].push({ track: t, x, size, d, band });
       t.spaces.forEach((id, i) => {
         const space = spaces.get(id);
@@ -34,9 +40,12 @@ export function geometry(c: Content): Geo {
       });
       x += d + band;
     }
-    g.hole.push({ x, size: SIZE - 2 * x });
+    g.hole.push({ x, size: full - 2 * x });
   }
-  g.width = (c.tracks.some((t) => t.board === 1) ? 2 : 1) * SIZE + (c.tracks.some((t) => t.board === 1) ? GAP : 0);
+  const b = g.boards[1], y = b.h ? b.h + GAP : 0, w = Math.max(1180, b.w);
+  g.mat = { x: SIZE + GAP, y, w, h: Math.max(400, Math.min(470, SIZE - y)) };
+  g.width = g.mat.x + w;
+  g.height = Math.max(SIZE, y + g.mat.h);
   return g;
 }
 
