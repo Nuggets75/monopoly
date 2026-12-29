@@ -98,6 +98,7 @@ export function Stage({ wide: full }: { /** the table fills the page, everything
     if (d) thrown.current = d.n;
     t?.roll(d ? diceOf(d) : [{ v: '6', color: 'white' }, { v: '5', color: 'white' }, ...(String(s.content!.rules.speedFaces) ? [{ v: 'M', color: 'red' as const, speed: true }] : [])], x, y, big, -90 + (Math.random() - 0.5) * 80 + c.r, d?.rolling ? ROLL : 0);
     sees();
+    if (d && !d.rolling) bump();
     if (seen || !d) return;
     const n = setTimeout(() => table.current?.pickUp(), ROLL + 2400);
     return () => clearTimeout(n);

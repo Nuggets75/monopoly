@@ -36,7 +36,7 @@ export function Die({ n, size = 44, face, color = 'white' }: { n?: number; size?
     <svg class="die" width={size} height={size} viewBox="0 0 60 60" aria-label={f}>
       <rect x="2" y="2" width="56" height="56" rx="10" fill={body} stroke="#111" stroke-width="2.5" />
       {k ? PIPS[k]?.map((i) => <circle cx={14 + (i % 3) * 16} cy={14 + Math.floor(i / 3) * 16} r="5.4" fill={ink} />)
-        : f === 'B' ? <use href="#i-bus" x="7" y="7" width="46" height="46" style={{ '--out': ink, '--in': body } as any} /> : <><path d="M10 30L30 11l20 19h-6v18H16V30z" fill={ink} /><path d="M21 38h16m-6-6.500l6.500 6.500l-6.500 6.500" fill="none" stroke={body} stroke-width="4" /></>}
+        : <use href={f === 'B' ? '#i-bus' : '#i-run'} x="7" y="7" width="46" height="46" style={{ '--out': ink, '--in': body } as any} />}
     </svg>
   );
 }

@@ -29,7 +29,7 @@ export function Top({ host, open, trade }: { host: boolean; open: (x: 'tools' | 
     <div class={'plates' + (v.players.length > 5 ? ' many' : '')} style={{ '--n': v.players.length > 8 ? Math.ceil(v.players.length / 2) : v.players.length }}>{v.players.map((p) => <Plate key={p.id} p={p} host={host} />)}</div>
     <div class="common">
       <span class="kitty" title="The Pool"><Icon id="money" size={22} /><b>{usd(v.pool)}</b></span>
-      {(max > 0 || v.events.length > 0) && <div class="nows">{v.events.map((e) => { const k = cardOf(c, e.id)?.card; return <span class="now" key={e.uid} tabIndex={0}><b>{k?.title}</b><span class="more"><GameCard card={k!} deck="global" /></span></span>; })}{!v.events.length && <small>No Global Event</small>}</div>}
+      {(max > 0 || v.events.length > 0) && <div class="nows">{v.events.map((e) => { const k = cardOf(c, e.id)?.card; return <span class="event-now" key={e.uid} tabIndex={0}><b>{k?.title}</b><span class="more"><GameCard card={k!} deck="global" /></span></span>; })}{!v.events.length && <small>No Global Event</small>}</div>}
     </div>
     <div class="menu">
       {host && <button disabled={!s.canUndo} onClick={() => send({ t: 'undo' })} title="Take back the last step of the game">Undo</button>}
@@ -127,7 +127,7 @@ interface Pack { key: string; note?: string; items: Item[] }
 export const useOf = (uid: number): { q: Prompt; o: Opt } | null => { for (const q of st.mine) { const o = q.opts?.find((x) => x.card && x.id.slice(1) === String(uid)); if (o) return { q, o }; } return null; };
 export function Hand({ onTrade }: { onTrade: () => void }) {
   const s = use(), v = s.s!, c = s.content!, me = playerOf(s.me), box = useRef<HTMLDivElement>(null), [w, setW] = useState(900);
-  useLayoutEffect(() => { if (!box.current) return; const o = new ResizeObserver(([e]) => setW(e.contentRect.width)); o.observe(box.current); return () => o.disconnect(); }, [!!me]);
+  useLayoutEffect(() => { if (!box.current) return; const o = new ResizeObserver(([e]) => { if (e.contentRect.width) setW(e.contentRect.width); }); o.observe(box.current); return () => o.disconnect(); }, [!!me && !me.out && !v.over]);
   // a space that is pointed at on the board lifts its deed
   useEffect(() => { const f = () => { for (const e of box.current?.querySelectorAll('.hot') ?? []) e.classList.remove('hot'); if (hint.id) box.current?.querySelector(`[data-deed="${CSS.escape(hint.id)}"]`)?.classList.add('hot'); }; hint.on.add(f); return () => { hint.on.delete(f); }; }, []);
   if (!me || me.out || v.over) return null;
@@ -171,15 +171,15 @@ function Small({ i, y, z, w }: { i: Item; y: number; z: number; w: number }) {
   const s = st, v = s.s!, style: any = { '--y': y + 'px', zIndex: z };
   if (i.space) {
     const x = i.space, d = v.deeds[x.id], g = s.content!.groups.find((q) => q.id === x.group), b = s.can?.build[x.id], up = b && !b.err || s.can?.transit[x.id] !== undefined, ink = g && light(g.color.length === 7 ? g.color : '#ffffff') ? '#111' : '#fff';
-    return <button class={'small deedlet' + (d.mort ? ' mort' : '') + (s.open === x.id ? ' up' : '')} style={style} data-deed={x.id} onPointerEnter={() => point(x.id)} onPointerLeave={() => point('')} onClick={() => { s.held = null; s.open = s.open === x.id ? null : x.id; s.from = 'hand'; if (s.open) look(x.id); bump(); }}>
+    return <button class={'mini-card deedlet' + (d.mort ? ' mort' : '') + (s.open === x.id ? ' up' : '')} style={style} data-deed={x.id} onPointerEnter={() => point(x.id)} onPointerLeave={() => point('')} onClick={() => { s.held = null; s.open = s.open === x.id ? null : x.id; s.from = 'hand'; if (s.open) look(x.id); bump(); }}>
       <Strip s={x.name} w={w} style={g ? { background: g.color, color: ink } : undefined} />
       <span class="low">{!g && <Icon id={spaceIcon(x.type, x.icon, x.v?.deck)} size={26} tint={x.v?.tint as string} />}{d.mort ? <em>mortgaged</em> : d.houses > 0 ? <span class="built">{d.houses < 5 ? Array.from({ length: d.houses }, () => <i />) : <i class={d.houses === 5 ? 'hotel' : 'tower'} />}</span> : d.bldg ? <em>x{String(s.content!.rules.transitBuildingMult)}</em> : g && x.rent ? <em>Rent {usd(x.rent[0])}</em> : null}{d.works && <Icon id="works" size={18} />}</span>
       {up && <i class="can" title="You can build here now" />}
     </button>;
   }
-  if (i.stock) return <button class="small share" style={{ ...style, '--c': i.stock.color }} data-card={'s' + i.stock.id} onClick={() => { s.open = null; s.held = s.held === -1 ? null : -1; bump(); }}><span class="strip">{i.stock.name.replace(/ Stock$/, '')}</span><span class="low"><b>{i.stock.n}</b><em>share{i.stock.n > 1 ? 's' : ''}</em></span></button>;
+  if (i.stock) return <button class="mini-card share" style={{ ...style, '--c': i.stock.color }} data-card={'s' + i.stock.id} onClick={() => { s.open = null; s.held = s.held === -1 ? null : -1; bump(); }}><span class="strip">{i.stock.name.replace(/ Stock$/, '')}</span><span class="low"><b>{i.stock.n}</b><em>share{i.stock.n > 1 ? 's' : ''}</em></span></button>;
   const h = i.held!, k = cardOf(s.content!, h.id)?.card, use = useOf(h.uid);
-  return <button class={'small cardlet' + (use && !use.o.off ? ' play' : '') + (s.held === h.uid ? ' up' : '')} style={{ ...style, '--c': BACK[h.deck].color }} data-card={h.uid} onClick={() => { s.open = null; s.held = s.held === h.uid ? null : h.uid; bump(); }}>
+  return <button class={'mini-card cardlet' + (use && !use.o.off ? ' play' : '') + (s.held === h.uid ? ' up' : '')} style={{ ...style, '--c': BACK[h.deck].color }} data-card={h.uid} onClick={() => { s.open = null; s.held = s.held === h.uid ? null : h.uid; bump(); }}>
     <span class="strip">{h.deck === 'roll3' && k?.fx[0]?.nums ? String(k.fx[0].nums).split(',').join(' ') : k?.title ?? 'Hidden'}</span><span class="low"><Icon id={BACK[h.deck].icon} size={26} tint={BACK[h.deck].print} /></span>
   </button>;
 }
@@ -275,7 +275,7 @@ function Tag({ x, y, dy = 0, cls, children }: { x: number; y: number; dy?: numbe
 /** what was rolled, who is deciding, and the money that changes hands, right at the pieces */
 export function Over() {
   const s = use(), v = s.s!, men = useMemo(() => standing(s.geo!, v.players), [v.players.map((p) => `${p.track}:${p.pos}${p.out ?? ''}`).join()]), d = s.dice, sum = d ? [...d.white, ...d.extra].reduce((a, x) => a + x, 0) + (Number(d.speed) || 0) : 0;
-  return <div class="over">
+  return <div class="aloft">
     {d && !d.rolling && eye.dice && !s.spot && <Tag x={eye.dice.x} y={eye.dice.y + eye.dice.size * 2} cls="sum"><span><b>{d.why === 'Roll 3' ? 'Roll 3' : sum}</b>{d.speed === 'M' ? ' and the next property' : d.speed === 'B' ? ' and the bus' : ''}</span></Tag>}
     {men.map(({ p, x, y, s: r }) => {
       const w = !s.busy && p.id !== s.me && s.wait.find((q) => q.p === p.id), l = s.floats.filter((f) => f.p === p.id).slice(-3);
@@ -295,7 +295,7 @@ function Flight({ f }: { f: (typeof st.fly)[number] }) {
     const small = deck ? Math.max(0.2, deck.w / 150) : 0.4, turn = deck ? ((deck.r % 360) + 540) % 360 - 180 : 0, up = Math.min(160, Math.hypot(to[0] - from[0], to[1] - from[1]) * 0.24), at = (p: number[], k: number, r: number) => `translate(${p[0]}px, ${p[1]}px) translate(-50%, -50%) rotate(${r}deg) scale(${k})`, late = f.space ? 260 : 0;
     el.animate([{ transform: at(from, f.from === 'mid' ? 1.4 : small, turn), opacity: f.space ? 0 : 1 }, { transform: at([(from[0] + to[0]) / 2, (from[1] + to[1]) / 2 - up], 1.15, turn / 3), opacity: 1, offset: 0.5 }, { transform: at(to, f.to === 'do' ? 1.3 : 0.5, 0), opacity: f.to === 'do' ? 0.2 : 0.75 }], { duration: f.to === 'do' ? 460 : 720, delay: late, easing: 'cubic-bezier(.45,.05,.35,1)', fill: 'both' });
   }, []);
-  return <div class="flight" ref={e}>{x ? <span class="small deedlet"><span class="strip" style={g ? { background: g.color, color: light(g.color) ? '#111' : '#fff' } : undefined}>{x.name}</span><span class="low">{!g && <Icon id={spaceIcon(x.type, x.icon, x.v?.deck)} size={34} tint={x.v?.tint as string} />}</span></span>
+  return <div class="flight" ref={e}>{x ? <span class="mini-card deedlet"><span class="strip" style={g ? { background: g.color, color: light(g.color) ? '#111' : '#fff' } : undefined}>{x.name}</span><span class="low">{!g && <Icon id={spaceIcon(x.type, x.icon, x.v?.deck)} size={34} tint={x.v?.tint as string} />}</span></span>
     : <span class="cardback" style={{ '--c': BACK[f.deck!].color }}><Icon id={BACK[f.deck!].icon} size={52} tint={BACK[f.deck!].tint} /></span>}</div>;
 }
 export { DECK_LABEL, Die };

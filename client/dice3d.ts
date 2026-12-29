@@ -20,20 +20,15 @@ function face(v: string, color: DieColor, ready: () => void): T.Material {
     g.fillStyle = body; g.fillRect(0, 0, PX, PX);
     g.fillStyle = ink;
     pips(v, (x, y) => { g.beginPath(); g.arc(x, y, 25, 0, 7); g.fill(); });
-    if (v === 'M') {
-      // a house and an arrow: on to the next property
-      g.beginPath(); g.moveTo(42, 128); g.lineTo(128, 48); g.lineTo(214, 128); g.lineTo(188, 128); g.lineTo(188, 208); g.lineTo(68, 208); g.lineTo(68, 128); g.closePath(); g.fill();
-      g.strokeStyle = body; g.lineWidth = 17; g.beginPath(); g.moveTo(90, 162); g.lineTo(158, 162); g.moveTo(134, 134); g.lineTo(163, 162); g.lineTo(134, 190); g.stroke();
-    }
   });
   map.colorSpace = T.SRGBColorSpace;
   map.anisotropy = 8;
   // the pips are drilled into the plastic
   const bump = sheet((g) => { g.fillStyle = '#fff'; g.fillRect(0, 0, PX, PX); pips(v, (x, y) => { const r = g.createRadialGradient(x, y, 4, x, y, 28); r.addColorStop(0, '#000'); r.addColorStop(0.75, '#555'); r.addColorStop(1, '#fff'); g.fillStyle = r; g.beginPath(); g.arc(x, y, 28, 0, 7); g.fill(); }); });
   // a dull body under a thin clear coat: bright edges, but the lamp never washes out the pips
-  m = new T.MeshPhysicalMaterial({ map, bumpMap: bump, bumpScale: 2.4, roughness: 0.62, specularIntensity: 0.35, clearcoat: 0.55, clearcoatRoughness: 0.1, envMapIntensity: 0.62 });
+  m = new T.MeshPhysicalMaterial({ map, bumpMap: bump, bumpScale: 2.4, roughness: 0.62, specularIntensity: 0.06, clearcoat: 0.4, clearcoatRoughness: 0.06, envMapIntensity: 0.62 });
   faces.set(v + color, m);
-  if (v === 'B') void picture('bus', ink, body).then((i) => { const c = map.image as HTMLCanvasElement; c.getContext('2d')!.drawImage(i, 22, 22, 212, 212); map.needsUpdate = true; ready(); }, () => {});
+  if (v === 'B' || v === 'M') void picture(v === 'B' ? 'bus' : 'run', ink, body).then((i) => { const c = map.image as HTMLCanvasElement; c.getContext('2d')!.drawImage(i, 22, 22, 212, 212); map.needsUpdate = true; ready(); }, () => {});
   return m;
 }
 // the sides of a cube in the order of three.js: right, left, back, front, top, bottom
