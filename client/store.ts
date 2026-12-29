@@ -60,6 +60,8 @@ export const remember = { get: load, set: keep };
 
 // ---------------------------------------------------------------- connection
 let ws: WebSocket | null = null, tries = 0, want = '';
+/** takes the messages that come often and do not concern the rest of the page */
+export const quick = { f: (_: S2C): boolean => false };
 export const send = (m: C2S) => { if (ws?.readyState === 1) ws.send(JSON.stringify(m)); };
 const hello = () => send({ t: 'hello', secret: self.secret, name: self.name, token: self.token, color: self.color, access: self.access || undefined });
 export function goTo(code: string) { want = code; send({ t: 'join', code }); }
@@ -67,7 +69,7 @@ export function connect() {
   ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
   ws.onopen = () => { st.on = true; tries = 0; if (self.name) hello(); bump(); };
   ws.onclose = () => { st.on = false; bump(); setTimeout(connect, Math.min(5000, 400 * 2 ** tries++)); };
-  ws.onmessage = (e) => { receive(JSON.parse(e.data)); bump(); };
+  ws.onmessage = (e) => { const m = JSON.parse(e.data) as S2C; if (quick.f(m)) return; receive(m); bump(); };
 }
 let uid = 0;
 export function problem(text: string) { const x = { id: ++uid, text }; st.errors.push(x); sound('bad', { gain: 0.35, rate: 1.3 }); setTimeout(() => { st.errors = st.errors.filter((y) => y !== x); bump(); }, 4500); bump(); }

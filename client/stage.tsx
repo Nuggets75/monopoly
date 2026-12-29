@@ -4,6 +4,7 @@ import type { Content, Player } from '../shared/types.ts';
 import type { View } from '../shared/protocol.ts';
 import { DECK_LABEL } from '../shared/schema.ts';
 import { Boards, Discs, FlatDecks, Marks, RIM, standing } from './board.tsx';
+import { Ink, ink, Pens, usePen } from './draw.tsx';
 import { css, fit, mix, project, unproject, type Cam } from './cam.ts';
 import { eye, hint, moved as sees, point, useEye } from './eye.ts';
 import { atSpace, cellOf } from './hud.tsx';
@@ -145,9 +146,15 @@ export function Stage({ wide: full }: { /** the table fills the page, everything
     el.addEventListener('wheel', f, { passive: false });
     return () => el.removeEventListener('wheel', f);
   });
-  const down = (e: PointerEvent) => { mouse.current = e.pointerType === 'mouse'; if ((e.target as Element).closest('.overlay')) return; drag.current.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (drag.current.size === 1) moved.current = 0; };
+  const pen = usePen(geo, () => ({ cam: cam.current, w: size.w, h: size.h, box: box.current! })), last = useRef<[number, number, number] | null>(null);
+  const down = (e: PointerEvent) => { mouse.current = e.pointerType === 'mouse'; if ((e.target as Element).closest('.overlay')) return;
+    const first = pen.busy() ? last.current : null;
+    if (pen.down(e)) { last.current = [e.pointerId, e.clientX, e.clientY]; moved.current = 99; return; }
+    if (first && e.pointerType !== 'mouse') drag.current.set(first[0], { x: first[1], y: first[2] }); // the finger that was drawing now helps to move the table
+ drag.current.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (drag.current.size === 1) moved.current = 0; };
   const move = (e: PointerEvent) => {
     if (placing && e.pointerType === 'mouse') { mouse.current = true; const r = box.current!.getBoundingClientRect(), el = e.target as Element, id = el.closest('.overlay,.offline') ? undefined : el.getAttribute('data-s'); if (id !== undefined && (!hold!.set || (id && ready.has(id)))) { over3(id, e.clientX - r.left, e.clientY - r.top); aim(id && ready.has(id) ? id : null); } }
+    if (pen.move(e)) { last.current = [e.pointerId, e.clientX, e.clientY]; return; }
     const o = drag.current.get(e.pointerId);
     if (!o) return;
     const n = drag.current.size, r = box.current!.getBoundingClientRect();
@@ -167,7 +174,7 @@ export function Stage({ wide: full }: { /** the table fills the page, everything
     }
     drag.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
   };
-  const up = (e: PointerEvent) => { drag.current.delete(e.pointerId); };
+  const up = (e: PointerEvent) => { pen.up(e); drag.current.delete(e.pointerId); setTimeout(() => { if (!drag.current.size && !pen.busy()) moved.current = 0; }, 60); }; // the click that follows still has to know that something was dragged
 
   // a Public Works card is in my hand and looks for its place
   const hold = s.placing, spotsFor = hold && !s.busy ? s.can?.works[hold.uid] : undefined, ready = useMemo(() => new Map((spotsFor ?? []).filter((o) => !o.err).map((o) => [o.space, o])), [spotsFor]), placing = !!spotsFor && ready.size > 0, my = view.players.find((p) => p.id === s.me);
@@ -221,8 +228,9 @@ export function Stage({ wide: full }: { /** the table fills the page, everything
   useEffect(() => { if (!rolls || placing) return; const f = (e: KeyboardEvent) => { if (e.key.toLowerCase() === 'r' && !e.ctrlKey && !e.metaKey && !e.altKey && !(e.target as Element).closest('input,textarea,select,.dialog')) send({ t: 'answer', id: rolls.id, v: 'roll' }); }; addEventListener('keydown', f); return () => removeEventListener('keydown', f); }, [rolls?.id, placing]);
   const hv = hover && s.content!.spaces.find((x) => x.id === hover.id), hd = hover && view.deeds[hover.id], ho = hd && view.players.find((p) => p.id === hd.owner), hl = hover && hd?.owner ? s.looks.get(hover.id) : null;
   return (
-    <div class={'stage' + (full ? ' full' : '') + (can || pickTool ? ' choosing' : '') + (placing ? ' placing' : '')} ref={box} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onPointerLeave={() => { setHover(null); setOver(null); point(''); }}>
+    <div class={'stage' + (full ? ' full' : '') + (can || pickTool ? ' choosing' : '') + (placing ? ' placing' : '') + (ink.tool ? ' inking' : '')} ref={box} onContextMenu={(e) => { if (ink.tool || moved.current > 6) e.preventDefault(); }} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onPointerLeave={(e) => { setHover(null); setOver(null); point(''); if (ink.at && !pen.busy()) pen.move(e); }}>
       <div class="world" ref={world}>
+        <Ink geo={geo} />
         <svg width={geo.width} height={geo.height} viewBox={`0 0 ${geo.width} ${geo.height}`}>
           <Boards geo={geo} content={s.content!} />
           <Owned geo={geo} deeds={view.deeds} players={view.players} flat={flat} />
@@ -259,6 +267,7 @@ export function Stage({ wide: full }: { /** the table fills the page, everything
       {rolls && !placing && s.dice && !s.dice.rolling && <RollHere q={rolls.id} again shake={(on) => table.current?.shake(on)} />}
       <Spotlight from={(deck) => { const q = places.find((y) => y.key === deck); if (!q || !size.w) return null; const p = project(cam.current, size.w, size.h, q.x, q.y); return { x: Math.max(-size.w, Math.min(size.w, p[0] - size.w / 2)), y: p[1] - size.h / 2, r: q.r + cam.current.r, k: q.w * cam.current.k / Math.min(330, size.w * 0.86) }; }} seat={(id) => { const r = full && document.querySelector(id === s.me ? '#hand' : `[data-seat="${id}"]`)?.getBoundingClientRect(); return r ? { x: r.left + r.width / 2 - size.w / 2, y: r.top + r.height / 2 - size.h / 2, r: 0, k: 0.3 } : null; }} />
       <div class="banners" aria-live="polite">{s.banners.map((x) => { const p = view.players.find((y) => y.id === x.p); return <div key={x.id} class={'banner ' + (x.tone ?? '')}>{p && <Piece token={p.token} color={p.color} size={34} />}<span><b>{x.title}</b>{x.text && <small>{x.text}</small>}</span></div>; })}</div>
+      {me && <Pens host={s.lobby?.host === s.me} row={wide} />}
       <div class={'cams overlay' + (wide ? ' tall' : '')}>
         <button class={mode === 'board' && board === null ? 'on' : ''} onClick={() => choose('board')} title={full ? 'The whole table' : 'Whole board of the player whose turn it is'}>{full ? 'Table' : 'Follow'}</button>
         <button class={mode === 'close' ? 'on' : ''} onClick={() => choose('close')} title="Close to the moving piece">Close</button>

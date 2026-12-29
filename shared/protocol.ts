@@ -1,6 +1,7 @@
 import type { Content, Ev, Prompt, State } from './types.ts';
 import type { PieceInfo } from './pieces.ts';
 import type { LobbyOpts } from './setup.ts';
+import type { Line } from './ink.ts';
 
 export interface SeatInfo { id: string; name: string; token: string; color: string; bot?: boolean; online: boolean }
 export interface RoomBrief { code: string; host: string; names: string[]; playing: boolean; round: number; mine: boolean; at: number }
@@ -26,6 +27,12 @@ export type S2C =
   | { t: 'log'; list: LogLine[] }
   | { t: 'look'; look: Look }
   | { t: 'chat'; from: string; text: string; at: number }
+  /** all lines on the table */
+  | { t: 'ink'; list: Line[] }
+  /** a new line, or more points for one that is there. end: it is finished */
+  | { t: 'draw'; line: Line; end: boolean }
+  /** lines that are replaced by what is left of them */
+  | { t: 'cut'; list: [id: string, left: Line[]][] }
   | { t: 'err'; text: string };
 
 export type C2S =
@@ -43,4 +50,7 @@ export type C2S =
   | { t: 'poke'; id: string }
   | { t: 'undo' }
   | { t: 'look'; space: string }
+  | { t: 'draw'; /** the number of the line in this browser */ n: string; w: number; pts: number[]; end?: boolean }
+  | { t: 'erase'; r: number; pts: number[] }
+  | { t: 'wipe'; all?: boolean }
   | { t: 'chat'; text: string };

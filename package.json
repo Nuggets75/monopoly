@@ -10,6 +10,7 @@
     "test": "node scripts/test.mjs",
     "test:online": "node test/online.mjs",
     "test:vouchers": "esbuild test/vouchers.ts --bundle --platform=node --format=esm --outfile=dist/test/vouchers.js --log-level=warning && node dist/test/vouchers.js",
+    "test:ink": "esbuild test/ink.ts --bundle --platform=node --format=esm --outfile=dist/test/ink.js --log-level=warning && node dist/test/ink.js",
     "test:rules": "esbuild test/rules.ts --bundle --platform=node --format=esm --outfile=dist/test/rules.js --log-level=warning && node dist/test/rules.js"
   },
   "dependencies": {

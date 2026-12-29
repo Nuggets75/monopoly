@@ -152,6 +152,9 @@ function handle(c: Client, m: C2S) {
     case 'act': if (m.a && typeof m.a === 'object') say(r?.act(c.id, m.a)); break;
     case 'poke': if (r && host) say(r.poke(String(m.id))); break;
     case 'undo': if (r && host) say(r.undo()); break;
+    case 'draw': r?.draw(c.id, m); break;
+    case 'erase': r?.erase(c.id, m); break;
+    case 'wipe': r?.wipe(c.id, !!m.all); break;
     case 'look': { const l = r?.look(c.id, String(m.space)); if (l) c.send({ t: 'look', look: l }); break; }
     case 'chat': { const s = String(m.text ?? '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 300); /* shown as plain text, so <3 may stay */ if (r && s) r.chat(c.id, s); break; }
   }

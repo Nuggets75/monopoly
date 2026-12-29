@@ -7,6 +7,7 @@ import { Action, Belongings, Events, Log, OpenSpace, Players } from './panels.ts
 import { setVolume, volume } from './sound.ts';
 import { Stage } from './stage.tsx';
 import { bump, connect, send, st, use } from './store.ts';
+import { ink, take } from './draw.tsx';
 import { GameOver, PilesDialog, RulesDialog, Tools } from './tools.tsx';
 import { TradeDialog } from './trade.tsx';
 
@@ -14,7 +15,21 @@ import { TradeDialog } from './trade.tsx';
 function useSmall() { const q = '(max-width:920px), (max-height:520px)', [on, set] = useState(matchMedia(q).matches); useEffect(() => { const m = matchMedia(q), f = () => set(m.matches); m.addEventListener('change', f); return () => m.removeEventListener('change', f); }, []); return on; }
 function Game() {
   const s = use(), v = s.s!, host = s.lobby?.host === s.me, small = useSmall(), [box, setBox] = useState<'' | 'tools' | 'rules' | 'trade'>(''), [to, setTo] = useState<string | undefined>(), trade = (x?: string) => { setTo(x); setBox('trade'); };
-  useEffect(() => { const f = (e: KeyboardEvent) => { if (e.key === 'Escape') { setBox(''); s.open = null; s.pile = null; s.held = null; s.pickSpace = null; s.placing = null; bump(); } }; addEventListener('keydown', f); return () => removeEventListener('keydown', f); }, []);
+  useEffect(() => { const f = (e: KeyboardEvent) => { if (e.key === 'Escape') { setBox(''); s.open = null; s.pile = null; s.held = null; s.pickSpace = null; s.placing = null; if (ink.tool) take(''); bump(); } }; addEventListener('keydown', f); return () => removeEventListener('keydown', f); }, []);
+  // a card that is open goes away with a click anywhere. On the board the click does nothing else, a button does its work as well
+  useEffect(() => {
+    let x = 0, y = 0;
+    const shut = () => { st.open = null; st.held = null; bump(); }, down = (e: PointerEvent) => { x = e.clientX; y = e.clientY; };
+    const click = (e: MouseEvent) => {
+      const t = e.target as Element, o = st.open, h = st.held, from = st.from;
+      if ((o === null && h === null) || (e.detail > 0 && Math.hypot(e.clientX - x, e.clientY - y) > 6)) return; // something was dragged
+      if (t.closest('.pop:not(.yours),.opened')) { if (!t.closest('button,input,a,select,label')) shut(); return; }
+      if (t.closest('.stage') && !t.closest('button,input,a,.overlay,.offline,rect.pick') && !st.pickSpace) { e.stopPropagation(); shut(); return; }
+      setTimeout(() => { if (st.open === o && st.held === h && st.from === from) shut(); });
+    };
+    addEventListener('pointerdown', down, true); addEventListener('click', click, true);
+    return () => { removeEventListener('pointerdown', down, true); removeEventListener('click', click, true); };
+  }, []);
   // after a click the keys belong to the table again, not to the button
   useEffect(() => { const f = (e: MouseEvent) => { if (e.detail > 0) (document.activeElement as HTMLElement | null)?.closest('button')?.blur(); }; addEventListener('click', f); return () => removeEventListener('click', f); }, []);
   const boxes = <>

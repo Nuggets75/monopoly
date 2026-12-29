@@ -28,6 +28,9 @@ Behind a reverse proxy, WebSockets have to be passed on for `/ws`. It should als
   clicked too (or press R).
 - The window with your moves and the chat can be dragged anywhere and stay there; a double-click on the head puts them
   back. The chat fades when nothing happens, Enter opens it.
+- An open card goes away with a click anywhere, or with Escape.
+- Everybody can draw on the table around the boards in the color of their piece (D) and wipe away lines of any color (E).
+  Drawings are kept with the game. The host can clear all of them.
 - One player hosts a table and shares the link. The host sets the house rules and can switch off cards or whole decks.
 - Computer players can fill empty chairs (they play without a plan).
 - The host has *Undo* and *Table tools* (money, positions, owners, houses, cards...) to put things right by hand.
@@ -50,6 +53,7 @@ where the game was played. The files go to the server's volume, not into this re
     npm test -- 200                 # 200 simulated games
     npm test -- mess 50             # the same with randomly changed cards, prices and rules
     npm run test:vouchers           # bus, vouchers, doubles, triples, empty decks
+    npm run test:ink                # the eraser
     npm run test:rules              # every house rule, employee, Public Work, lasting event and kept card
     npm run test:online             # playing over the network: dropping out, restart, undo, broken requests
 

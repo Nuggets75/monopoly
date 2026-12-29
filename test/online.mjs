@@ -20,7 +20,7 @@ class Player {
   constructor(name) { this.name = name; this.secret = name.repeat(10); this.errs = []; }
   async open(code, access = 'open') {
     this.ws = new WebSocket(`ws://127.0.0.1:${PORT}/ws`);
-    this.ws.on('message', (d) => { const m = JSON.parse(d); if (m.t === 'you') this.me = m; if (m.t === 'lobby') this.lobby = m.lobby; if (m.t === 'state') this.s = m; if (m.t === 'err') this.errs.push(m.text); if (m.t === 'log') this.log = m.list; if (m.t === 'content') this.content = m.content; if (m.t === 'rooms') this.rooms = m.list; });
+    this.ws.on('message', (d) => { const m = JSON.parse(d); if (m.t === 'you') this.me = m; if (m.t === 'lobby') this.lobby = m.lobby; if (m.t === 'state') this.s = m; if (m.t === 'ink') this.ink = m.list; if (m.t === 'draw') { const l = this.ink.find((x) => x.id === m.line.id); if (l) l.pts.push(...m.line.pts); else this.ink.push(m.line); } if (m.t === 'cut') { const by = new Map(m.list); this.ink = this.ink.flatMap((l) => by.get(l.id) ?? [l]); } if (m.t === 'err') this.errs.push(m.text); if (m.t === 'log') this.log = m.list; if (m.t === 'content') this.content = m.content; if (m.t === 'rooms') this.rooms = m.list; });
     await new Promise((r) => this.ws.once('open', r));
     this.send({ t: 'hello', secret: this.secret, name: this.name, token: 'tank', color: '#e23b3b', access });
     await sleep(120);
@@ -81,6 +81,28 @@ try {
   ok('the same questions after a restart', JSON.stringify(a.s.mine.concat(b.s.mine).map((q) => [q.id, q.kind, q.title])) === asked);
   await play([a, b], 60);
   ok('and the game goes on', true);
+  // drawing on the table
+  const same = () => JSON.stringify(a.ink) === JSON.stringify(b.ink), color = (p) => p.s.s.players.find((x) => x.id === p.me.id).color;
+  a.send({ t: 'draw', n: 'x1', w: 10, pts: [-500, 0, -400, 0] }); await sleep(30); a.send({ t: 'draw', n: 'x1', w: 10, pts: [-300, 0, -200, 0], end: true });
+  b.send({ t: 'draw', n: 'x1', w: 10, pts: [-350, -200, -350, 200], end: true }); await sleep(80);
+  ok('everybody sees the lines, each in the color of its player', same() && a.ink.length === 2 && a.ink.find((l) => l.p === a.me.id).c === color(a) && a.ink.find((l) => l.p === b.me.id).c === color(b), JSON.stringify(a.ink));
+  ok('points are added to the same line', a.ink.find((l) => l.p === a.me.id).pts.length === 8);
+  b.send({ t: 'erase', r: 20, pts: [-300, -50, -300, 50] }); await sleep(80);
+  ok('the eraser cuts the line of somebody else', same() && a.ink.filter((l) => l.p === a.me.id).length === 2 && a.ink.filter((l) => l.p === b.me.id).length === 1, JSON.stringify(a.ink));
+  b.send({ t: 'wipe', all: true }); await sleep(60);
+  ok('only the host clears everything', a.ink.length === 3);
+  for (const m of [{ n: {}, pts: 5 }, { n: 'y', pts: [1] }, { n: 'y', pts: ['a', null, NaN, 1e9] }, { n: 'y', w: 1e9, pts: [[1, 2]] }]) a.send({ t: 'draw', ...m });
+  a.send({ t: 'erase', r: 'x', pts: null }); a.send({ t: 'erase' }); a.send({ t: 'draw' }); await sleep(60);
+  ok('nonsense draws nothing', same() && a.ink.length === 3);
+  const drawn = JSON.stringify(a.ink);
+  await down(); await up(); await a.open(code); await b.open(code);
+  ok('drawings survive a restart', JSON.stringify(a.ink) === drawn && same());
+  a.send({ t: 'undo' }); await sleep(80);
+  ok('undo leaves them alone', JSON.stringify(a.ink) === drawn);
+  b.send({ t: 'wipe' }); await sleep(60);
+  ok('clearing my own lines', same() && a.ink.length === 2 && a.ink.every((l) => l.p === a.me.id));
+  a.send({ t: 'wipe', all: true }); await sleep(60);
+  ok('the host clears the table', same() && !a.ink.length);
   // a question with a time limit, a restart, and nobody answers: it has to run out by itself
   for (let i = 0; i < 4000 && !a.s.s.over; i++) {
     if (a.s.mine.concat(b.s.mine).some((q) => q.secs)) break;

@@ -2,6 +2,7 @@ import type { Content, DeckId, Ev, Prompt } from '../shared/types.ts';
 import type { Can, Lobby, LogLine, Look, S2C, SeatInfo, View, Waiting } from '../shared/protocol.ts';
 import { withRules } from '../shared/content.ts';
 import { type LobbyOpts, withOpts } from '../shared/setup.ts';
+import { cut, type Line, LINES, MOST, points } from '../shared/ink.ts';
 import { DECK_NAME, Game, OWNABLE, TRANSIT } from './engine.ts';
 import { botAct } from './bot.ts';
 import { houseCost, transitCost, worksCost, worksError, whyNot } from './manage.ts';
@@ -30,6 +31,9 @@ export class Room {
   private next: Content | null = null;
   private logs: LogLine[] = [];
   private chats: { from: string; text: string; at: number }[] = [];
+  /** what was drawn on the table, the oldest first. Not a part of the game: undo leaves it alone */
+  private ink: Line[] = [];
+  private parts = Date.now();
 
   constructor(public code: string, public host: string, private store: Store) { this.content = store.content; }
 
@@ -49,7 +53,7 @@ export class Room {
     this.conns.set(c.id, l);
     this.lobby();
     if (!this.game) c.send({ t: 'content', content: this.store.content });
-    else { c.send({ t: 'content', content: this.game.c }); c.send({ t: 'log', list: this.logs.filter((l) => mayRead(l, c.id)) }); this.state([], c, true); }
+    else { c.send({ t: 'content', content: this.game.c }); c.send({ t: 'log', list: this.logs.filter((l) => mayRead(l, c.id)) }); c.send({ t: 'ink', list: this.ink }); this.state([], c, true); }
     for (const m of this.chats.slice(-30)) c.send({ t: 'chat', ...m });
     return null;
   }
@@ -91,6 +95,40 @@ export class Room {
   lobbyInfo(): Lobby { return { code: this.code, host: this.host, seats: this.seats, opts: this.opts, playing: !!this.game }; }
   lobby() { this.all({ t: 'lobby', lobby: this.lobbyInfo() }); }
   chat(from: string, text: string) { const m = { from, text: text.slice(0, 300), at: Date.now() }; this.chats.push(m); this.chats.splice(0, this.chats.length - 100); this.all({ t: 'chat', ...m }); }
+
+  // ------------------------------------------------------------ drawing on the table
+  draw(pid: string, m: { n: unknown; w: unknown; pts: unknown; end?: unknown }) {
+    const p = this.game?.P(pid), pts = points(m.pts, 600), id = `${pid}-${String(m.n).replace(/[^a-z0-9]/gi, '').slice(0, 16)}`, old = this.ink.findLast((l) => l.id === id);
+    if (!p || !pts.length || (old && old.pts.length > 6000)) return;
+    const line: Line = old ?? { id, p: pid, c: p.color, w: Math.max(2, Math.min(60, Number(m.w) || 10)), pts: [] };
+    if (!old) this.ink.push(line);
+    line.pts.push(...pts);
+    this.all({ t: 'draw', line: { ...line, pts }, end: !!m.end });
+    let sum = this.ink.reduce((a, l) => a + l.pts.length, 0), n = 0;
+    while (n < this.ink.length - 1 && (sum > MOST || this.ink.length - n > LINES)) sum -= this.ink[n++].pts.length;
+    if (n) this.all({ t: 'cut', list: this.ink.splice(0, n).map((l) => [l.id, []]) });
+    this.save();
+  }
+  /** everybody may wipe away everything, whoever drew it */
+  erase(pid: string, m: { r: unknown; pts: unknown }) {
+    const path = points(m.pts, 128), r = Math.max(2, Math.min(120, Number(m.r) || 20)), list: [string, Line[]][] = [];
+    if (!this.game?.P(pid) || !path.length) return;
+    this.ink = this.ink.flatMap((l) => {
+      const left = cut(l.pts, path, r + l.w / 2);
+      if (!left) return [l];
+      // somebody may still be drawing this line: its end keeps the name, so that the next points go there
+      const parts = left.map((pts, i) => ({ ...l, id: i === left.length - 1 && pts.at(-1) === l.pts.at(-1) && pts.at(-2) === l.pts.at(-2) ? l.id : `${l.id.split('~')[0]}~${(this.parts++).toString(36)}`, pts }));
+      list.push([l.id, parts]);
+      return parts;
+    });
+    if (list.length) { this.all({ t: 'cut', list }); this.save(); }
+  }
+  wipe(pid: string, all: boolean) {
+    if (!this.game || (all && pid !== this.host)) return;
+    this.ink = all ? [] : this.ink.filter((l) => l.p !== pid);
+    this.all({ t: 'ink', list: this.ink });
+    this.save();
+  }
 
   private view(pid: string): View {
     const g = this.game!, { seed: _seed, piles, ...s } = g.s, secret = g.yes('secretCards') && !s.over;
@@ -139,6 +177,8 @@ export class Room {
     this.logs = [];
     this.all({ t: 'content', content: this.content });
     this.all({ t: 'log', list: [] });
+    this.ink = [];
+    this.all({ t: 'ink', list: [] });
     this.attach(g);
     g.begin();
     this.lobby();
@@ -294,12 +334,12 @@ export class Room {
   }
   saveNow() {
     if (!this.game) return;
-    try { this.store.saveGame(this.code, { v: 1, code: this.code, host: this.host, seats: this.seats, opts: this.opts, at: this.at, content: this.content, book: this.book.slice(-4), chats: this.chats.slice(-30), logs: this.logs }); } catch (e) { console.error(`${this.code}: could not save`, e); }
+    try { this.store.saveGame(this.code, { v: 1, code: this.code, host: this.host, seats: this.seats, opts: this.opts, at: this.at, content: this.content, book: this.book.slice(-4), chats: this.chats.slice(-30), logs: this.logs, ink: this.ink }); } catch (e) { console.error(`${this.code}: could not save`, e); }
   }
   static load(d: any, store: Store): Room {
     const r = new Room(d.code, d.host, store);
     r.seats = d.seats.map((s: SeatInfo) => ({ ...s, online: !!s.bot }));
-    r.opts = d.opts; r.at = d.at; r.content = withRules(d.content); r.book = d.book; r.chats = d.chats ?? []; r.logs = d.logs ?? [];
+    r.opts = d.opts; r.at = d.at; r.content = withRules(d.content); r.book = d.book; r.chats = d.chats ?? []; r.logs = d.logs ?? []; r.ink = d.ink ?? [];
     r.rebuild();
     return r;
   }
