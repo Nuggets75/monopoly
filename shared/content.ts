@@ -34,6 +34,7 @@ export const RULES: Record<string, RuleDef> = {
 
   advanceNoRent: { group: 'Moving', def: true, label: '"Advance to" cards: no rent', help: 'Your house rule 6' },
   speedFaces: { group: 'Moving', def: '1,2,3,M,M,B', label: 'Faces of the speed die', help: 'Numbers, M = go to the next unowned property, B = bus' },
+  doubles: { group: 'Moving', def: 'whites', label: 'After doubles', opts: ['whites', 'all'], help: 'Your house rule: the two white dice are rolled again, and the next property or the bus of the speed die comes after the last roll. The third double leads to jail either way' },
   bridgeMin: { group: 'Moving', def: 7, label: 'London Bridge: cross from a roll of' },
   maxVouchers: { group: 'Moving', def: 5, label: 'Travel vouchers a player can hold', help: 'Your house rule 8' },
   bus: { group: 'Moving', def: 'voucher', label: 'Rolling the bus', opts: ['voucher', 'any', 'official'], help: 'Your house rule: use a travel voucher or take a new one. Official: take one or go to the next card space, using a voucher before that is extra' },

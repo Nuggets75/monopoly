@@ -625,13 +625,13 @@ export class Game {
   }
 
   /** the turn menu, before rolling and after moving. Returns what was chosen, '' = something was done, ask again */
-  *menu(p: Player, before: boolean): Gen<string> {
+  *menu(p: Player, before: boolean, again?: { n: number; whites: boolean; kept: string }): Gen<string> {
     yield* this.interrupted(p);
-    const v: string = yield* this.ask({ p: p.id, kind: 'turn', title: before ? 'Your turn' : 'Anything else?', def: before ? 'roll' : 'end' }, () => {
+    const v: string = yield* this.ask({ p: p.id, kind: 'turn', title: again ? 'Doubles! Roll again' : before ? 'Your turn' : 'Anything else?', text: again ? [again.whites ? 'Only the two white dice.' : '', again.kept ? `${again.kept === 'M' ? 'The move to the next property' : 'The bus'} comes after your last roll.` : '', again.n >= 2 ? 'Another double leads to jail.' : ''].filter(Boolean).join(' ') || undefined : undefined, def: before ? 'roll' : 'end', ...(again?.whites ? { whites: true } : {}) }, () => {
       const o: Opt[] = [];
       if (before) {
         if (p.subway) o.push({ id: 'subway', label: 'Take the subway', sub: 'Move directly to any space', tone: 'go' });
-        o.push({ id: 'roll', label: 'Roll the dice', tone: 'go' });
+        o.push({ id: 'roll', label: again?.whites ? 'Roll the white dice' : 'Roll the dice', tone: 'go' });
         const cost = this.eventSum('voucherCost', 'amount', p);
         if (!this.t.vouchers && !this.event('noVouchers', p)) for (const h of p.vouchers) o.push({ ...this.cardOpt('travel', h.id, 'v' + h.uid), sub: `Instead of rolling${cost ? `, costs ${usd(cost)}` : ''}`, off: p.cash < cost });
       } else o.push({ id: 'end', label: 'End turn', tone: 'go' });
@@ -728,33 +728,49 @@ export class Game {
   }
 
   // ------------------------------------------------------------ rolling
-  /** all movement of a turn: rolls, bonus moves, doubles */
+  /** all movement of a turn. House rule: doubles come first and are rolled with the two white dice only. What the
+   *  speed die showed at first (next property, bus) follows after the last roll. The third double leads to jail */
   *moves(p: Player): Gen {
-    let doubles = 0;
+    const first = this.c.rules.doubles !== 'all';
+    let doubles = 0, last: Roll | null = null, kept = '', rolls = 0, again = false;
+    const self = this, rest = function* (): Gen { const r = last, k = kept, n = rolls; last = null; kept = ''; rolls = 0; if (r) yield* self.bonus(p, { ...r, speed: k }, n); };
     for (let guard = 0; guard < 20; guard++) {
       let v = '', trip: Trip = 'no';
       do {
         v = '';
-        while (!v) v = yield* this.menu(p, true);
+        while (!v) v = yield* this.menu(p, true, again ? { n: doubles, whites: first, kept } : undefined);
         if (v[0] === 'v') trip = yield* this.voucher(p, +v.slice(1));
       } while (v[0] === 'v' && trip === 'no');
-      if (v[0] === 'v') { if (trip === 'again' || this.more()) continue; return; }
-      if (v === 'subway') { yield* this.subway(p); if (this.more()) continue; return; }
+      if (v[0] === 'v' || v === 'subway') {
+        if (v === 'subway') yield* this.subway(p);
+        yield* rest();
+        again = false;
+        if (trip === 'again' || this.more()) continue;
+        return;
+      }
       p.subway = false;
       this.t.rev = !!p.reverse;
-      const r = yield* this.roll(p, 2);
+      const whites = again && first, r: Roll = yield* this.roll(p, 2, !whites, kept);
       if (r.triple) {
         this.emit({ t: 'banner', title: 'Triple!', text: `${p.name} moves to any space`, p: p.id });
-        this.jump(p, (yield* this.pickSpace(p, 'Triple!', 'Move directly to any space.', this.everywhere()))!);
+        this.jump(p, (yield* this.pickSpace(p, 'Triple!', 'Move directly to any space, on any board.', this.everywhere()))!);
         yield* this.land(p, { how: 'direct', roll: r.total, white: r.white, max: true });
         return;
       }
       if (r.doubles) doubles++;
       if (doubles >= 3) { yield* this.jail(p, 'Three doubles in a row'); return; }
+      last = r; rolls++;
+      if (!whites) kept = r.speed === 'M' || r.speed === 'B' ? r.speed : '';
       const cut = yield* this.moveRoll(p, r);
-      if (!cut) yield* this.bonus(p, r);
+      if (cut) { last = null; kept = ''; rolls = 0; }
+      again = !cut && r.doubles && !this.event('noDoubles', p);
+      if (!again || !first) yield* rest();
       yield* this.interrupted(p);
-      if (!cut && r.doubles && !this.event('noDoubles', p)) { this.log(`${p.name} rolled doubles and goes again`, p); continue; }
+      if (again) {
+        this.log(`${p.name} rolled doubles and ${first ? 'rolls the two white dice again' : 'goes again'}`, p);
+        this.emit({ t: 'banner', title: 'Doubles!', text: `${p.name} rolls again${doubles === 2 ? ', a third double leads to jail' : ''}`, p: p.id });
+        continue;
+      }
       if (!this.more()) return;
     }
   }
@@ -762,7 +778,8 @@ export class Game {
   private more() { return this.t.again > 0 && !!this.t.again--; }
   everywhere() { return [...this.on.keys()]; }
 
-  *roll(p: Player, whites: number, speed = true): Gen<Roll> {
+  /** kept: what the speed die showed before. It stays on the table */
+  *roll(p: Player, whites: number, speed = true, kept = ''): Gen<Roll> {
     const more = this.eventSum('dice', 'n', p);
     const n = Math.max(1, whites - this.t.fewer + Math.min(0, more));
     const white = Array.from({ length: n }, () => this.die());
@@ -773,7 +790,7 @@ export class Game {
     let sp = '';
     if (speed && p.noSpeed) { p.noSpeed--; this.log(`${p.name} rolls without the speed die`, p); } else if (speed) sp = speedDie();
     p.stats.rolls++;
-    const show = (why: string) => this.emit({ t: 'dice', p: p.id, white: [...white], speed: sp, extra: [...extra], why });
+    const show = (why: string) => this.emit({ t: 'dice', p: p.id, white: [...white], speed: sp, extra: [...extra], why, ...(kept && !speed ? { kept } : {}) });
     show('move');
     if (this.t.loaded) {
       this.t.loaded = 0;
@@ -850,9 +867,11 @@ export class Game {
   }
 
   /** the speed die's bonus move, then perhaps the Chauffeur's */
-  *bonus(p: Player, r: Roll): Gen {
+  *bonus(p: Player, r: Roll, rolls = 1): Gen {
     if (r.speed === 'M' || r.speed === 'B') { yield* this.interrupted(p); yield* this.bonusMove(p, r, r.speed); }
-    for (const e of this.emps(p, 'bonusMove')) {
+    // the Chauffeur drives once for every roll
+    for (let i = 0; i < rolls; i++) for (const e of this.emps(p, 'bonusMove')) {
+      if (i) this.t.bonusUsed = false;
       const n = this.salary(p, e);
       if (this.t.bonusUsed || p.cash < n) return;
       this.t.bonusUsed = true;

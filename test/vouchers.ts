@@ -9,7 +9,7 @@ const ok = (name: string, x: unknown, info: unknown = '') => { console.log(`${x 
 const PLUS1 = 'Free Cab Fare: Ahead 1', BACK1 = 'Free Cab Fare: Back 1', PLUS2 = 'Free Cab Fare: Ahead 2', PLUS3 = 'Free Cab Fare: Ahead 3', JET = 'Private Jet', BUS = 'Bus Ticket';
 
 class Table {
-  g: Game; p: Player; asked: string[] = []; log: string[] = [];
+  g: Game; p: Player; asked: string[] = []; log: string[] = []; dice: string[] = [];
   constructor(rules: Record<string, any>, at: string, vouchers: string[], dice: number[] = [], more?: (t: Table) => void) {
     const c = defaultContent();
     Object.assign(c.rules, { startVouchers: 0, startRoll3: 0, speedFaces: 'B' }, rules);
@@ -28,7 +28,7 @@ class Table {
     l.splice(l.indexOf(id), 1);
     this.p.vouchers.push({ uid: this.g.uid(), id, deck: 'travel' });
   }
-  read() { for (const e of this.g.ev as any[]) if (e.t === 'log') this.log.push(e.text); this.g.ev = []; }
+  read() { for (const e of this.g.ev as any[]) { if (e.t === 'log') this.log.push(e.text); if (e.t === 'dice') this.dice.push(`${e.white.join('+')}${e.speed && '+' + e.speed}${e.kept ? ' kept ' + e.kept : ''}`); } this.g.ev = []; }
   get q(): Prompt { return this.g.open[0]; }
   get titles() { return this.q.opts!.map((o) => (o.off ? '(' : '') + (o.card ? this.g.card(o.card.id).title : o.label) + (o.off ? ')' : '')); }
   say(v: any) { const e = this.g.answer(this.q.p, this.q.id, v); this.read(); if (e) throw new Error(`${e}: ${v} on ${JSON.stringify(this.q)}`); }
@@ -52,6 +52,46 @@ class Table {
 const calm = (x: Table) => { x.g.s.piles.chance.draw = [x.g.c.decks.chance.find((c) => c.title === 'New Investor!')!.id]; };
 const MENU = 'Your turn', AFTER = 'Anything else?', RIDE = 'You rolled the bus', NEXT = 'Play another voucher?';
 
+const AGAIN = 'Doubles! Roll again';
+{ // doubles come first and only with the white dice, the next property after the last roll
+  const t = new Table({ speedFaces: 'M' }, 'go', [], [2, 2, 1, 2], calm);
+  t.to(MENU).say('roll');
+  t.to(AGAIN);
+  ok('doubles: roll again before the next property', !t.asked.includes('Bonus move') && !t.log.some((x) => /moves on to the next/.test(x)) && t.dice.join() === '2+2+M', [t.asked, t.dice]);
+  ok('doubles: it says what still comes', /two white dice.*next property comes after/.test(t.q.text ?? ''), t.q.text);
+  t.say('roll'); t.to(AFTER);
+  ok('doubles: the second roll is without the speed die', t.dice.join() === '2+2+M,1+2 kept M' && t.g.s.dice!.total === 3, t.dice);
+  ok('doubles: then once to the next property', t.log.filter((x) => /moves on to the next/.test(x)).length === 1 && t.log.findIndex((x) => /moves on to the next/.test(x)) > t.log.findIndex((x) => / rolls 1 \+ 2$/.test(x)), t.log);
+}
+{ // a number on the speed die counts for the first roll only
+  const t = new Table({ speedFaces: '2' }, 'go', [], [3, 3, 1, 2], calm), l: number[] = [];
+  t.to(MENU).say('roll'); l.push(t.g.s.dice!.total);
+  t.to(AGAIN).say('roll'); l.push(t.g.s.dice!.total);
+  t.to(AFTER);
+  ok('3 and 3 and a red 2 move 8, then 1 and 2 move 3', l.join() === '8,3', [l, t.dice]);
+}
+{ // the third double: jail, the turn is over and the next property is lost
+  const t = new Table({ speedFaces: 'M' }, 'go', [], [1, 1, 2, 2, 3, 3], calm);
+  t.to(MENU).say('roll'); t.to(AGAIN).say('roll'); t.to(AGAIN);
+  ok('the second double warns', /leads to jail/.test(t.q.text ?? ''), t.q.text);
+  t.say('roll');
+  ok('the third double leads to jail and ends the turn', t.p.jail > 0 && t.g.s.turn !== t.p.id && !t.log.some((x) => /moves on to the next/.test(x)), [t.p.jail, t.g.s.turn, t.log]);
+}
+{ // three of a kind: any space on both boards
+  const t = new Table({ speedFaces: '2' }, 'go', [], [2, 2], calm);
+  t.to(MENU).say('roll');
+  const boards = new Set(t.q.spaces?.map((id) => t.g.c.tracks.find((k) => k.spaces.includes(id))!.board));
+  ok('triple: choose any space on any board', t.q.title === 'Triple!' && boards.size === 2 && t.q.spaces!.length === t.g.on.size, [t.q.title, boards.size, t.q.spaces?.length]);
+  t.say('mayfair' in Object.fromEntries(t.q.spaces!.map((x) => [x, 1])) ? 'mayfair' : t.q.spaces!.at(-1)); t.to(AFTER);
+  ok('triple: the turn is over afterwards', !t.asked.includes(AGAIN) && t.dice.length === 1, [t.asked, t.dice]);
+}
+{ // the way it was, as a setting
+  const t = new Table({ speedFaces: 'M', doubles: 'all' }, 'go', [], [2, 2, 1, 2], calm);
+  t.to(MENU).say('roll'); t.to(AGAIN);
+  ok('setting "all": next property after every roll', t.log.filter((x) => /moves on to the next/.test(x)).length === 1, t.log);
+  t.say('roll'); t.to(AFTER);
+  ok('setting "all": all dice again', t.dice.join() === '2+2+M,1+2+M', t.dice);
+}
 { // an empty deck: the used cards are shuffled in, for every deck that has a discard pile
   for (const deck of ['chance', 'cc', 'shen', 'shady', 'roll3', 'travel', 'global'] as const) {
     const t = new Table({}, 'arctic', []), k = t.g.s.piles[deck], all = [...k.draw];

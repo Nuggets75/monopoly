@@ -4,10 +4,10 @@ import { DECK_LABEL } from '../shared/schema.ts';
 import type { Content, DeckId, Rules } from '../shared/types.ts';
 import { GameCard } from './cards.tsx';
 
-const WORDS: Record<string, string> = { go: 'On GO', choice: 'GO or Cruise, by choice', owned: 'House rule: houses = properties owned', official: 'Official rules', voucher: 'Use a voucher or take a new one', any: 'The same, or go to the next card space', steps: 'One by one, every space counts', sum: 'Added up, only the last space' };
+const WORDS: Record<string, string> = { go: 'On GO', choice: 'GO or Cruise, by choice', owned: 'House rule: houses = properties owned', official: 'Official rules', voucher: 'Use a voucher or take a new one', any: 'The same, or go to the next card space', steps: 'One by one, every space counts', sum: 'Added up, only the last space', whites: 'White dice again, then the speed die move', all: 'All dice again, speed die move after every roll' };
 const WILD: DeckId[] = ['chance', 'cc', 'shen', 'shady', 'travel', 'roll3', 'emp', 'works', 'global'];
 /** the switches hosts change most come first */
-const MAIN = ['skyscrapers', 'buildMode', 'onePerTurn', 'evenBuild', 'maxEvents', 'wildDecks', 'advanceNoRent', 'noRentInJail', 'maxVouchers', 'bus', 'combine', 'railVoucher', 'bonusWorks', 'stockPass', 'secretCards', 'startCorner', 'reactSecs'];
+const MAIN = ['skyscrapers', 'buildMode', 'onePerTurn', 'evenBuild', 'maxEvents', 'wildDecks', 'advanceNoRent', 'noRentInJail', 'maxVouchers', 'doubles', 'bus', 'combine', 'railVoucher', 'bonusWorks', 'stockPass', 'secretCards', 'startCorner', 'reactSecs'];
 
 function Field({ id, r, value, set, base }: { id: string; r: RuleDef; value: any; set?: (v: any) => void; base: any }) {
   const off = !set, changed = value !== base;

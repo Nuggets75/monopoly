@@ -100,8 +100,8 @@ export class Dice {
   /** they jump a little, as if in the hand */
   shaking = false;
   constructor(private ready: () => void) {}
-  /** x, y: where they shall end up. from: the direction the hand comes from, in radians */
-  throw(l: DieSpec[], x: number, y: number, size: number, from: number, ms: number) {
+  /** x, y: where they shall end up. from: the direction the hand comes from, in radians. still: a die that stays on the table */
+  throw(l: DieSpec[], x: number, y: number, size: number, from: number, ms: number, still?: DieSpec) {
     this.clear(); this.shaking = false;
     if (!l.length) return;
     // some throws end with a die far away or take too long: the best of a few counts
@@ -112,15 +112,31 @@ export class Dice {
     this.group.position.set(x, -y, 0);
     this.group.rotation.z = from + Math.PI;
     this.group.scale.setScalar(size);
-    best.l.forEach((b, i) => {
-      const d = l[i], set = d.speed ? SPEED : NORMAL, up = SIDE.reduce((k, s, j) => (this.high(s, b.q) > this.high(SIDE[k], b.q) ? j : k), 0), want = Math.max(0, set.indexOf(d.v));
-      const m = new T.Mesh(this.geo, set.map((v) => face(v, d.color, this.ready)));
+    const put = (d: DieSpec, path: number[], up: number) => {
+      const set = d.speed ? SPEED : NORMAL, want = Math.max(0, set.indexOf(d.v)), m = new T.Mesh(this.geo, set.map((v) => face(v, d.color, this.ready)));
       m.castShadow = m.receiveShadow = true;
-      for (let k = 0; k < b.path.length; k += 7) { b.path[k] -= mid.x; b.path[k + 1] -= mid.y; }
       // the cube is turned inside its own shape so that the right number ends on top. Its way stays the same
-      this.cubes.push({ m, path: b.path, turn: new T.Quaternion().setFromUnitVectors(SIDE[want], SIDE[up]) });
+      this.cubes.push({ m, path, turn: new T.Quaternion().setFromUnitVectors(SIDE[want], SIDE[up]) });
       this.group.add(m);
+    };
+    best.l.forEach((b, i) => {
+      const up = SIDE.reduce((k, s, j) => (this.high(s, b.q) > this.high(SIDE[k], b.q) ? j : k), 0);
+      for (let k = 0; k < b.path.length; k += 7) { b.path[k] -= mid.x; b.path[k + 1] -= mid.y; }
+      put(l[i], b.path, up);
     });
+    if (still) {
+      // it lies where the others never come near it
+      let at = [0, 2], far = -1;
+      for (let a = 0; a < 24; a++) {
+        const p = [Math.cos(a * Math.PI / 12) * 2, Math.sin(a * Math.PI / 12) * 2];
+        let n = 9;
+        for (const b of best.l) for (let k = 0; k < b.path.length; k += 7 * 6) if (b.path[k + 2] < 1.8) n = Math.min(n, Math.hypot(b.path[k] - p[0], b.path[k + 1] - p[1]));
+        if (n > far) { far = n; at = p; }
+      }
+      const q = new T.Quaternion().setFromAxisAngle(SIDE[4], -this.group.rotation.z + (Math.random() - 0.5) * 0.8), one = [at[0], at[1], 0.5, q.x, q.y, q.z, q.w], path: number[] = [];
+      for (let k = 0; k < this.steps; k++) path.push(...one);
+      put(still, path, 4);
+    }
   }
   private high(s: T.Vector3, q: T.Quaternion) { return new T.Vector3().copy(s).applyQuaternion(q).z; }
   pickUp() { if (this.cubes.length && !this.gone) this.gone = performance.now(); }

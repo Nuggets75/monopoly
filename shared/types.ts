@@ -155,13 +155,15 @@ export interface Prompt {
   left?: number;
   card?: { deck: DeckId; id: string };
   space?: string;
+  /** only the white dice are rolled now */
+  whites?: boolean;
   amount?: number;
   to?: string;
 }
 
 export type Ev =
   | { t: 'log'; text: string; p?: string; tone?: string; /** only this player sees it / everybody else does */ only?: string; but?: string }
-  | { t: 'dice'; p: string; white: number[]; speed: string; extra: number[]; why: string }
+  | { t: 'dice'; p: string; white: number[]; speed: string; extra: number[]; why: string; /** the speed die of an earlier roll that is still to be used */ kept?: string }
   | { t: 'move'; p: string; path: string[]; tracks: string[]; direct?: boolean }
   | { t: 'money'; from: string | null; to: string | null; amount: number; why: string }
   | { t: 'card'; p: string; deck: DeckId; id: string; act: string; /** the others only see the back */ only?: string }

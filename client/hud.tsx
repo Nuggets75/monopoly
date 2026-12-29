@@ -275,8 +275,9 @@ function Tag({ x, y, dy = 0, cls, children }: { x: number; y: number; dy?: numbe
 /** what was rolled, who is deciding, and the money that changes hands, right at the pieces */
 export function Over() {
   const s = use(), v = s.s!, men = useMemo(() => standing(s.geo!, v.players), [v.players.map((p) => `${p.track}:${p.pos}${p.out ?? ''}`).join()]), d = s.dice, sum = d ? [...d.white, ...d.extra].reduce((a, x) => a + x, 0) + (Number(d.speed) || 0) : 0;
+  const kept = d ? (d.speed === 'M' || d.speed === 'B' ? d.speed : d.kept) : '';
   return <div class="aloft">
-    {d && !d.rolling && eye.dice && !s.spot && <Tag x={eye.dice.x} y={eye.dice.y + eye.dice.size * 2} cls="sum"><span><b>{d.why === 'Roll 3' ? 'Roll 3' : sum}</b>{d.speed === 'M' ? ' and the next property' : d.speed === 'B' ? ' and the bus' : ''}</span></Tag>}
+    {d && !d.rolling && eye.dice && !s.spot && !(!s.busy && s.mine.some((q) => q.whites)) && <Tag x={eye.dice.x} y={eye.dice.y + eye.dice.size * 2} cls="sum"><span><b>{d.why === 'Roll 3' ? 'Roll 3' : sum}</b>{d.white.length === 2 && d.white[0] === d.white[1] && d.why === 'move' ? ', doubles!' : ''}{kept ? (d.white[0] === d.white[1] && d.why === 'move' ? ` ${kept === 'M' ? 'The next property' : 'The bus'} comes later` : ` and the ${kept === 'M' ? 'next property' : 'bus'}`) : ''}</span></Tag>}
     {men.map(({ p, x, y, s: r }) => {
       const w = !s.busy && p.id !== s.me && s.wait.find((q) => q.p === p.id), l = s.floats.filter((f) => f.p === p.id).slice(-3);
       return <Tag key={p.id} x={x} y={y - r * 1.9} cls="man">{l.map((f) => <span key={f.id} class={'cashfly ' + (f.amount > 0 ? 'plus' : 'minus')}>{f.amount > 0 ? '+' : ''}{usd(f.amount)}</span>)}{w && !v.over && <span class="busy" style={{ '--c': p.color }}>{p.name}<span class="thinking"><i /><i /><i /></span></span>}</Tag>;

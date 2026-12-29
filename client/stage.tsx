@@ -90,13 +90,14 @@ export function Stage({ wide: full }: { /** the table fills the page, everything
   // dice are thrown into the middle of the board, or to where the camera looks. Before my roll they lie there and wait
   useEffect(() => {
     const d = s.dice, t = table.current, c = cam.current;
-    if (!size.w || (d && thrown.current === d.n)) return;
+    if (!size.w || (d && !rolls?.whites && thrown.current === d.n)) return;
     if (!d && !rolls) { eye.dice = null; t?.pickUp(); return; }
     const on = geo.boards[b], mid: [number, number] = [on.x + on.w / 2, on.y + on.h / 2], p = project(c, size.w, size.h, ...mid), seen = on.w > 0 && (mode === 'board' || mode === 'all') || on.w > 0 && p[0] > size.w * 0.12 && p[0] < size.w * 0.88 && p[1] > size.h * 0.12 && p[1] < size.h * 0.88;
     const [x, y] = seen ? mid : unproject(c, size.w, size.h, size.w / 2, size.h * 0.66), big = Math.max(76, (size.w < 600 ? 27 : 40) / c.k);
     eye.dice = { x, y, size: big };
+    const wait = !d || (rolls?.whites && thrown.current === d.n && !d.rolling), red = String(s.content!.rules.speedFaces), left = d && keptOf(d);
+    t?.roll(!wait ? diceOf(d!) : [{ v: '6', color: 'white' }, { v: '5', color: 'white' }, ...(red && !rolls?.whites ? [{ v: 'M', color: 'red' as const, speed: true }] : [])], x, y, big, -90 + (Math.random() - 0.5) * 80 + c.r, !wait && d!.rolling ? ROLL : 0, (wait ? left : d!.kept) ? { v: (wait ? left : d!.kept)!, color: 'red', speed: true } : undefined);
     if (d) thrown.current = d.n;
-    t?.roll(d ? diceOf(d) : [{ v: '6', color: 'white' }, { v: '5', color: 'white' }, ...(String(s.content!.rules.speedFaces) ? [{ v: 'M', color: 'red' as const, speed: true }] : [])], x, y, big, -90 + (Math.random() - 0.5) * 80 + c.r, d?.rolling ? ROLL : 0);
     sees();
     if (d && !d.rolling) bump();
     if (seen || !d) return;
@@ -243,13 +244,15 @@ function RollHere({ q, again, shake }: { q: number; again?: boolean; shake: (on:
   return <button ref={e} class="rollhere overlay" disabled={sent} aria-label="Roll the dice" onPointerEnter={() => shake(true)} onPointerLeave={() => shake(false)} onClick={() => { shake(false); setSent(true); setTimeout(() => setSent(false), 1500); send({ t: 'answer', id: q, v: 'roll' }); }}><span>{again ? 'Roll again' : 'Roll'}</span></button>;
 }
 type Thrown = NonNullable<typeof st.dice>;
+/** next property or bus from the speed die that comes after the doubles */
+export const keptOf = (d: Pick<Thrown, 'speed' | 'kept'>) => (d.speed === 'M' || d.speed === 'B' ? d.speed : d.kept ?? '');
 const diceOf = (d: Thrown): DieSpec[] => [...d.white.map((n) => ({ v: String(n), color: d.why === 'Roll 3' ? 'blue' as const : 'white' as const })), ...d.extra.map((n) => ({ v: String(n), color: 'blue' as const })), ...(d.speed ? [{ v: d.speed, color: 'red' as const, speed: true }] : [])];
 /** what was rolled, to read at a glance */
 function Rolled() {
   const s = use(), d = s.dice, p = d && s.s!.players.find((x) => x.id === d.p);
   if (!d || !p) return null;
   const sum = d.white.reduce((a, x) => a + x, 0) + d.extra.reduce((a, x) => a + x, 0) + (Number(d.speed) || 0);
-  return <div class="rolled"><Piece token={p.token} color={p.color} size={30} />{d.rolling ? <span>{p.name} rolls</span> : <>{diceOf(d).map((x) => <Die face={x.v} color={x.color} size={26} />)}{d.why !== 'Roll 3' && <b>{sum}</b>}{d.speed === 'M' ? <span class="plus">and the next property</span> : d.speed === 'B' ? <span class="plus">and the bus</span> : null}</>}</div>;
+  return <div class="rolled"><Piece token={p.token} color={p.color} size={30} />{d.rolling ? <span>{p.name} rolls</span> : <>{diceOf(d).map((x) => <Die face={x.v} color={x.color} size={26} />)}{d.why !== 'Roll 3' && <b>{sum}</b>}{keptOf(d) && <span class="plus">{keptOf(d) === 'M' ? 'and the next property' : 'and the bus'}</span>}</>}</div>;
 }
 
 /** the card that was just drawn or played, or the bids of an auction */
