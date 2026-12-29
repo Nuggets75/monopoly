@@ -1,5 +1,6 @@
 import { render, type ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
+import { press } from './press.ts';
 import { Chat, Flights, Hand, Moves, Over, Owner, Pops, Top } from './hud.tsx';
 import { Sprites } from './icons.tsx';
 import { Gate, Home, LobbyView } from './lobby.tsx';
@@ -18,17 +19,23 @@ function Game() {
   useEffect(() => { const f = (e: KeyboardEvent) => { if (e.key === 'Escape') { setBox(''); s.open = null; s.pile = null; s.held = null; s.pickSpace = null; s.placing = null; if (ink.tool) take(''); bump(); } }; addEventListener('keydown', f); return () => removeEventListener('keydown', f); }, []);
   // a card that is open goes away with a click anywhere. On the board the click does nothing else, a button does its work as well
   useEffect(() => {
-    let x = 0, y = 0;
-    const shut = () => { st.open = null; st.held = null; bump(); }, down = (e: PointerEvent) => { x = e.clientX; y = e.clientY; };
+    let last = -1e9;
+    const shut = () => { st.open = null; st.held = null; bump(); };
     const click = (e: MouseEvent) => {
-      const t = e.target as Element, o = st.open, h = st.held, from = st.from;
-      if ((o === null && h === null) || (e.detail > 0 && Math.hypot(e.clientX - x, e.clientY - y) > 6)) return; // something was dragged
-      if (t.closest('.pop:not(.yours),.opened')) { if (!t.closest('button,input,a,select,label')) shut(); return; }
-      if (t.closest('.stage') && !t.closest('button,input,a,.overlay,.offline,rect.pick') && !st.pickSpace) { e.stopPropagation(); shut(); return; }
+      const gap = e.timeStamp - last;
+      last = e.timeStamp;
+      const t = e.target as Element, o = st.open, h = st.held, from = st.from, control = !!t.closest('button,input,a,select,label');
+      if ((o === null && h === null) || press.drag) return;
+      if (!document.querySelector('.pop:not(.yours),.opened')) { st.open = st.held = null; return; } // nothing to be seen, so nothing to close
+      // the second half of a double click: it has just opened, so it stays
+      const again = e.detail > 1 || gap < 250;
+      if (t.closest('.pop:not(.yours),.opened')) { if (!control && !again) shut(); return; }
+      if (t.closest('.stage') && !control && !t.closest('.overlay,.offline,rect.pick') && !st.pickSpace) { e.stopPropagation(); if (!again) shut(); return; }
+      if (again) { if (t.closest('.mini-card')) e.stopPropagation(); return; }
       setTimeout(() => { if (st.open === o && st.held === h && st.from === from) shut(); });
     };
-    addEventListener('pointerdown', down, true); addEventListener('click', click, true);
-    return () => { removeEventListener('pointerdown', down, true); removeEventListener('click', click, true); };
+    addEventListener('click', click, true);
+    return () => removeEventListener('click', click, true);
   }, []);
   // after a click the keys belong to the table again, not to the button
   useEffect(() => { const f = (e: MouseEvent) => { if (e.detail > 0) (document.activeElement as HTMLElement | null)?.closest('button')?.blur(); }; addEventListener('click', f); return () => removeEventListener('click', f); }, []);

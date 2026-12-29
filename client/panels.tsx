@@ -4,6 +4,7 @@ import type { Content, Held, Opt, Player, Prompt, Space, Trade } from '../shared
 import { DECK_LABEL } from '../shared/schema.ts';
 import { cardOf, DeedCard, GameCard } from './cards.tsx';
 import { Icon, Piece, spaceIcon } from './icons.tsx';
+import { FieldPic } from './board.tsx';
 import { eye, point } from './eye.ts';
 import { bump, look, send, st, usd, use } from './store.ts';
 import { TradeText } from './trade.tsx';
@@ -256,7 +257,7 @@ export function OpenSpace() {
   if (!x) return null;
   const here = s.s!.players.filter((p) => !p.out && p.pos === x.id), d = s.s!.deeds[x.id];
   return <div class="opened overlay"><button class="x" aria-label="Close" onClick={() => { s.open = null; bump(); }}>x</button>
-    <DeedCard content={s.content!} space={x} view={s.s} rent={d?.owner ? look(x.id) : undefined}>
+    <DeedCard content={s.content!} space={x} view={s.s} rent={d?.owner ? look(x.id) : undefined} pic={x.price === undefined && s.geo?.bySpace.has(x.id) && <FieldPic cell={s.geo.bySpace.get(x.id)![0]} content={s.content!} size={230} />}>
       {here.length > 0 && <p class="here">{here.map((p) => <Piece token={p.token} color={p.color} size={24} />)} {here.length === 1 ? 'is' : 'are'} here</p>}
       {d?.owner === s.me && !s.s!.over && <div class="group"><PropRow x={x} own /></div>}
     </DeedCard></div>;

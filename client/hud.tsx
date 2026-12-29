@@ -2,7 +2,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { DeckId, Held, Opt, Player, Prompt, Space } from '../shared/types.ts';
 import { DECK_LABEL } from '../shared/schema.ts';
-import { standing } from './board.tsx';
+import { FieldPic, standing } from './board.tsx';
 import { cardOf, DeedCard, Die, GameCard } from './cards.tsx';
 import { BACK } from './decks.ts';
 import { corners, eye, hint, point, seen, useEye } from './eye.ts';
@@ -104,7 +104,7 @@ export function Chat() {
     <form onSubmit={(e) => { e.preventDefault(); if (text.trim()) send({ t: 'chat', text }); setText(''); input.current?.blur(); }}>
       <input ref={input} value={text} maxLength={300} placeholder={typing ? 'Write a message' : 'Press Enter to chat'} onInput={(e) => setText(e.currentTarget.value)} onFocus={() => setTyping(true)} onBlur={() => setTyping(false)} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setText(''); e.currentTarget.blur(); } }} />
     </form>
-    <button class="wake" onClick={() => input.current?.focus()} title="Show the chat (Enter)">Chat</button>
+    <button class="wake" onClick={() => input.current?.focus()} title="Write something (Enter)">Chat</button>
   </Win>;
 }
 
@@ -208,7 +208,7 @@ function Pop({ id, cell, el, cls, close, children }: { id: string; cell?: Cell; 
     }
     else if (q) {
       const X = q.map((c) => c[0]), Y = q.map((c) => c[1]), s: Box = { left: Math.min(...X), right: Math.max(...X), top: Math.min(...Y), bottom: Math.max(...Y) }, cx = (s.left + s.right) / 2, cy = (s.top + s.bottom) / 2;
-      const win = [...document.querySelectorAll('.win.do,.win.owner')].map((e) => e.getBoundingClientRect()), spots: [number, number][] = [[s.right + 46, cy - h / 2], [s.left - w - 46, cy - h / 2], [cx - w / 2, s.top - h - 34], [cx - w / 2, s.bottom + 34]];
+      const win = [...document.querySelectorAll(cls === 'yours' ? '.win.do,.win.owner' : '.win.do,.win.owner,.pop.yours .popped')].map((e) => e.getBoundingClientRect()), spots: [number, number][] = [[s.right + 46, cy - h / 2], [s.left - w - 46, cy - h / 2], [cx - w / 2, s.top - h - 34], [cx - w / 2, s.bottom + 34]];
       let best = 0, score = Infinity;
       spots.forEach((o, i) => { const [a, c] = fit(...o), r = { left: a, top: c, right: a + w, bottom: c + h }, n = cut(r, s) * 60 + win.reduce((t, e) => t + cut(r, e), 0) * 3 + Math.hypot(a - o[0], c - o[1]) * 90 - (i === side.current ? 9000 : 0); if (n < score) { score = n; best = i; } });
       side.current = best;
@@ -245,11 +245,11 @@ function Pop({ id, cell, el, cls, close, children }: { id: string; cell?: Cell; 
 export function Pops() {
   const s = use(), v = s.s!, c = s.content!, me = playerOf(s.me), q = s.mine.find(atSpace), out: ComponentChildren[] = [];
   if (q) out.push(<Pop key="ask" id={'q' + q.id} cell={cellOf(q.space, me)} cls="yours"><Ask key={q.id} q={q} board /></Pop>);
-  const x = s.open && s.open !== q?.space ? spaceOf(s.open) : null;
+  const x = s.open ? spaceOf(s.open) : null;
   if (x) {
     const d = v.deeds[x.id], here = v.players.filter((p) => !p.out && p.pos === x.id), hand = s.from === 'hand' && d?.owner === s.me;
     out.push(<Pop key="open" id={'x' + x.id} cell={cellOf(x.id)} el={hand ? `[data-deed="${CSS.escape(x.id)}"]` : undefined} close={() => { s.open = null; bump(); }}>
-      <DeedCard content={c} space={x} view={v} rent={d?.owner ? look(x.id) : undefined}>{here.length > 0 && <p class="here">{here.map((p) => <Piece token={p.token} color={p.color} size={24} />)} {here.length === 1 ? 'is' : 'are'} here</p>}</DeedCard>
+      <DeedCard content={c} space={x} view={v} rent={d?.owner ? look(x.id) : undefined} pic={x.price === undefined && s.geo?.bySpace.has(x.id) && <FieldPic cell={s.geo.bySpace.get(x.id)![0]} content={c} size={264} />}>{here.length > 0 && <p class="here">{here.map((p) => <Piece token={p.token} color={p.color} size={24} />)} {here.length === 1 ? 'is' : 'are'} here</p>}</DeedCard>
       {d?.owner === s.me && !v.over && <PropRow x={x} own bare />}
     </Pop>);
   }

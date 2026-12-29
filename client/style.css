@@ -102,7 +102,7 @@ option{background:#1d110c;color:var(--ivory)}
 .hits rect.open{stroke:var(--ink);stroke-width:8}
 .choosing .hits rect.off{fill:rgba(12,20,16,.66);cursor:default}.choosing .hits rect.pick{stroke:var(--brass2);stroke-width:8}.choosing .hits rect.pick:hover{fill:rgba(236,209,147,.45)}
 .pawn{transition:transform .14s linear;pointer-events:none}
-.tip{position:absolute;pointer-events:none;background:rgba(22,12,8,.95);border:1px solid var(--brass);border-radius:3px;padding:7px 11px;max-width:236px;font-size:14px;z-index:4;line-height:1.3}.tip b,.tip span{display:block}.tip span{color:var(--dim)}.tip i{margin-right:3px}.tip u{text-decoration:none;color:var(--ivory)}
+.tip{position:fixed;left:0;top:0;pointer-events:none;background:rgba(22,12,8,.95);border:1px solid var(--brass);border-radius:3px;padding:7px 11px;max-width:270px;font-size:14px;z-index:45;line-height:1.3;box-shadow:0 10px 28px rgba(0,0,0,.5)}.tip.field{display:grid;grid-template-columns:auto minmax(0,1fr);gap:13px;width:max-content;max-width:min(400px,94vw);padding:9px 13px 9px 9px;border-radius:5px}.tip.field>div{display:grid;gap:4px;align-content:start;min-width:112px;max-width:178px;padding-top:2px}.tip.field b{font-size:16.5px;line-height:1.2}.tip .hi{color:var(--ivory)!important}.tip .gcard{margin-top:6px}.fieldpic{display:block;border-radius:2px}.deed .fieldpic{margin:0 auto 9px}.tip.field{font-size:14.5px}.tip.field b{color:var(--ivory)}.tip b,.tip span{display:block}.tip span{color:var(--dim)}.tip i{margin-right:3px}.tip u{text-decoration:none;color:var(--ivory)}
 .cams{position:absolute;right:8px;bottom:9px;display:flex;background:#22140e;border:1px solid var(--edge);border-radius:4px;overflow:hidden;z-index:3;box-shadow:0 3px 10px rgba(0,0,0,.45)}
 .cams button{padding:5px 11px;font-size:13.5px;color:var(--dim);border-right:1px solid var(--edge)}.cams button:last-child{border:0}.cams button.on{background:#4b3224;color:var(--brass2)}.cams button:hover:not(.on){color:var(--ivory)}
 .cams.tall{flex-direction:column;width:68px}.cams.tall button{border-right:0;border-bottom:1px solid var(--edge);padding:6px 0;text-align:center}.cams.tall button:last-child{border:0}
@@ -269,6 +269,9 @@ option{background:#1d110c;color:var(--ivory)}
 .there{display:block;position:relative;border:1px solid var(--brass);border-radius:4px;padding:9px 12px 10px 34px;font-weight:600}.there small{display:block;color:var(--dim);font-weight:400}.there i{position:absolute;left:13px;top:14px;width:10px;height:10px;border-radius:50%;background:var(--brass2);animation:blink 1.4s infinite}.there:hover{background:#432c20}
 .win.owner .winbody{overflow:hidden}.win.owner .scroll{padding:11px 13px;display:grid;gap:12px;align-content:start}.win.owner .tabs button{flex:1;text-align:center}.winhead .trade{border:1px solid var(--brass);border-radius:3px;padding:3px 13px;color:var(--brass2)}.winhead .trade:hover{background:rgba(205,167,94,.16)}
 
+/* the chat is text on the table: as long as nobody uses it, the mouse goes through to the board */
+.win.chat:not(.hot){pointer-events:none}.win.chat:not(.hot) *{pointer-events:none}.win.chat:not(.hot) form{opacity:0}.win.chat:not(.hot) .wake{display:block;pointer-events:auto;opacity:.75}
+.plates,.sign{pointer-events:none!important}.plates>*{pointer-events:auto}
 /* the chat: text on the table, a window only while somebody uses it. It fades when nothing happens */
 /* while a space is chosen on the board the chat steps aside */
 .room:has(.stage.choosing) .win.chat:not(:focus-within){opacity:.28;transition:opacity .25s}.room:has(.stage.choosing) .win.chat:not(:focus-within),.room:has(.stage.choosing) .win.chat:not(:focus-within) *{pointer-events:none}

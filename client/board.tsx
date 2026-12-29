@@ -104,6 +104,11 @@ export function Face({ cell, groups, works }: { cell: Cell; groups: Map<string, 
     </g>
   );
 }
+/** one space alone, large and upright */
+export function FieldPic({ cell, content, size }: { cell: Cell; content: Content; size: number }) {
+  const { w, h } = cell, top = cell.station && cell.inner ? 48 : 3, low = cell.station && cell.inner ? 27 : 3, H = h + top + low, W = w + 6;
+  return <svg class="fieldpic" width={size * W / H} height={size} viewBox={`${-W / 2} ${-h / 2 - top} ${W} ${H}`} aria-hidden="true"><Face cell={{ ...cell, x: 0, y: 0, r: 0 }} groups={new Map(content.groups.map((g) => [g.id, g]))} works={content.rules.bonusWorks === true} /></svg>;
+}
 /** the inner half of a railroad between two tracks */
 function Station({ cell }: { cell: Cell }) {
   const { w, h } = cell, out = h / 2 + 24, u = w / 93;

@@ -1,19 +1,20 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { memo } from 'preact/compat';
+import { createPortal, memo } from 'preact/compat';
 import type { Content, Player } from '../shared/types.ts';
 import type { View } from '../shared/protocol.ts';
 import { DECK_LABEL } from '../shared/schema.ts';
-import { Boards, Discs, FlatDecks, Marks, RIM, standing } from './board.tsx';
+import { Boards, Discs, FieldPic, FlatDecks, Marks, RIM, standing } from './board.tsx';
 import { Ink, ink, Pens, usePen } from './draw.tsx';
 import { css, fit, mix, project, unproject, type Cam } from './cam.ts';
 import { eye, hint, moved as sees, point, useEye } from './eye.ts';
 import { atSpace, cellOf } from './hud.tsx';
-import { cardOf, Die, GameCard } from './cards.tsx';
+import { about, cardOf, Die, GameCard } from './cards.tsx';
 import { BACK, backOf, faceOf, spots, type Spot } from './decks.ts';
 import type { DieSpec } from './dice3d.ts';
 import { SIZE, type Cell, type Geo } from './geo.ts';
 import { Piece } from './icons.tsx';
 import { PlaceNote } from './panels.tsx';
+import { press } from './press.ts';
 import { bump, look, problem, remember, ROLL, send, st, usd, use } from './store.ts';
 import { Table3D, type Building, type Pile } from './table3d.ts';
 
@@ -51,8 +52,8 @@ function town(geo: Geo, v: View, c: Content): Building[] {
 export function Stage({ wide: full }: { /** the table fills the page, everything else lies on it */ wide?: boolean }) {
   const s = use(), geo = s.geo!, view = s.s!, box = useRef<HTMLDivElement>(null), world = useRef<HTMLDivElement>(null), glass = useRef<HTMLCanvasElement>(null), table = useRef<Table3D | null>(null);
   const [mode, setMode] = useState<Mode>((remember.get('cam', 'board') as Mode) || 'board'), [turn, setTurn] = useState(+remember.get('turn', '0') || 0), [tilt, setTilt] = useState(remember.get('tilt', '1') === '1'), [flat, setFlat] = useState(false);
-  const [size, setSize] = useState({ w: 800, h: 600 }), [hover, setHover] = useState<{ id: string; x: number; y: number } | null>(null), [board, setBoard] = useState<number | null>(null), [over, setOver] = useState<{ q: Spot; x: number; y: number } | null>(null);
-  const cam = useRef<Cam>({ x: SIZE / 2, y: SIZE / 2, k: 0.4, r: turn, t: tilt ? TILT : 0, ox: 0, oy: 0 }), glide = useRef<{ from: Cam; to: Cam; t0: number } | null>(null), rest = useRef(0), drag = useRef<Map<number, { x: number; y: number }>>(new Map()), moved = useRef(0), first = useRef(true);
+  const [size, setSize] = useState({ w: 800, h: 600 }), /** the space and the deck under the mouse */ [hover, setHover] = useState<{ id: string; key: string } | null>(null), [board, setBoard] = useState<number | null>(null), [over, setOver] = useState<string | null>(null);
+  const cam = useRef<Cam>({ x: SIZE / 2, y: SIZE / 2, k: 0.4, r: turn, t: tilt ? TILT : 0, ox: 0, oy: 0 }), glide = useRef<{ from: Cam; to: Cam; t0: number } | null>(null), rest = useRef(0), drag = useRef<Map<number, { x: number; y: number }>>(new Map()), first = useRef(true);
 
   useLayoutEffect(() => { const o = new ResizeObserver(([e]) => setSize({ w: Math.round(e.contentRect.width), h: Math.round(e.contentRect.height) })); o.observe(box.current!); return () => o.disconnect(); }, []);
   useEffect(() => { table.current = Table3D.make(glass.current!); if (!table.current) setFlat(true); return () => { table.current?.stop(); table.current = null; }; }, []);
@@ -101,7 +102,7 @@ export function Stage({ wide: full }: { /** the table fills the page, everything
     if (!d && !rolls) { eye.dice = null; t?.pickUp(); return; }
     const on = geo.boards[b], mid: [number, number] = [on.x + on.w / 2, on.y + on.h / 2], p = project(c, size.w, size.h, ...mid), seen = on.w > 0 && (mode === 'board' || mode === 'all') || on.w > 0 && p[0] > size.w * 0.12 && p[0] < size.w * 0.88 && p[1] > size.h * 0.12 && p[1] < size.h * 0.88;
     const [x, y] = seen ? mid : unproject(c, size.w, size.h, size.w / 2, size.h * 0.66), big = Math.max(76, (size.w < 600 ? 27 : 40) / c.k);
-    eye.dice = { x, y, size: big };
+    eye.dice = { x, y, size: big, room: seen ? geo.hole[b].size / 2 : undefined };
     const wait = !d || (rolls?.whites && thrown.current === d.n && !d.rolling), red = String(s.content!.rules.speedFaces), left = d && keptOf(d);
     t?.roll(!wait ? diceOf(d!) : [{ v: '6', color: 'white' }, { v: '5', color: 'white' }, ...(red && !rolls?.whites ? [{ v: 'M', color: 'red' as const, speed: true }] : [])], x, y, big, -90 + (Math.random() - 0.5) * 80 + c.r, !wait && d!.rolling ? ROLL : 0, (wait ? left : d!.kept) ? { v: (wait ? left : d!.kept)!, color: 'red', speed: true } : undefined);
     if (d) thrown.current = d.n;
@@ -112,7 +113,27 @@ export function Stage({ wide: full }: { /** the table fills the page, everything
     const n = setTimeout(() => table.current?.pickUp(), ROLL + 2400);
     return () => clearTimeout(n);
   }, [s.dice?.n, flat, rolls?.id]);
-  const paint = () => { eye.cam = cam.current; eye.w = size.w; eye.h = size.h; eye.head = head; eye.foot = foot; sees(); const w = world.current; if (w) { w.style.willChange = 'transform'; w.style.transform = css(cam.current, size.w, size.h); clearTimeout(rest.current); rest.current = setTimeout(() => { if (world.current) world.current.style.willChange = 'auto'; }, 160) as unknown as number; } table.current?.view(cam.current); };
+  // the mouse: which space or deck is under it, and what a press began on. One way for all of them, so that they all behave the same
+  const mouseAt = useRef<[number, number] | null>(null), tip = useRef<HTMLDivElement>(null), began = useRef<{ s: string; q: string } | null>(null);
+  const what = (t: Element | null) => { const e = t && box.current?.contains(t) && !t.closest('.overlay,.offline') ? t.closest('[data-s],[data-q]') : null; return e ? { s: e.getAttribute('data-s') ?? '', key: e.getAttribute('data-k') ?? '', q: e.getAttribute('data-q') ?? '' } : null; };
+  const sense = (t: Element | null, x: number, y: number) => {
+    const w = what(t);
+    mouseAt.current = [x, y];
+    setHover((h) => (w?.s ? (h?.key === w.key ? h : { id: w.s, key: w.key }) : null));
+    setOver(w?.q || null);
+    point(w?.s ?? '');
+    place();
+  };
+  const away = () => { mouseAt.current = null; setHover(null); setOver(null); point(''); };
+  /** next to the mouse, on the side where there is room */
+  const place = () => {
+    const e = tip.current, m = mouseAt.current;
+    if (!e || !m) return;
+    const w = e.offsetWidth, h = e.offsetHeight, x = m[0] + 20 + w > innerWidth - 6 ? m[0] - w - 16 : m[0] + 20, y = Math.min(m[1] + 14, innerHeight - h - 8);
+    e.style.transform = `translate(${Math.round(Math.max(6, x))}px, ${Math.round(Math.max(6, y))}px)`;
+  };
+  useLayoutEffect(place);
+  const paint = () => { eye.cam = cam.current; eye.w = size.w; eye.h = size.h; eye.head = head; eye.foot = foot; sees(); const w = world.current; if (w) { w.style.willChange = 'transform'; w.style.transform = css(cam.current, size.w, size.h); clearTimeout(rest.current); rest.current = setTimeout(() => { if (world.current) world.current.style.willChange = 'auto'; const m = mouseAt.current; if (m && !press.down.size) sense(document.elementFromPoint(...m), ...m); }, 160) as unknown as number; } table.current?.view(cam.current); };
   const fly = (to: Cam) => {
     const calm = first.current || matchMedia('(prefers-reduced-motion: reduce)').matches;
     first.current = false;
@@ -147,24 +168,30 @@ export function Stage({ wide: full }: { /** the table fills the page, everything
     return () => el.removeEventListener('wheel', f);
   });
   const pen = usePen(geo, () => ({ cam: cam.current, w: size.w, h: size.h, box: box.current! })), last = useRef<[number, number, number] | null>(null);
-  const down = (e: PointerEvent) => { mouse.current = e.pointerType === 'mouse'; if ((e.target as Element).closest('.overlay')) return;
+  const down = (e: PointerEvent) => {
+    mouse.current = e.pointerType === 'mouse';
+    if (!press.drag) began.current = what(e.target as Element);
+    if ((e.target as Element).closest('.overlay')) return;
     const first = pen.busy() ? last.current : null;
-    if (pen.down(e)) { last.current = [e.pointerId, e.clientX, e.clientY]; moved.current = 99; return; }
+    if (pen.down(e)) { last.current = [e.pointerId, e.clientX, e.clientY]; began.current = null; return; }
     if (first && e.pointerType !== 'mouse') drag.current.set(first[0], { x: first[1], y: first[2] }); // the finger that was drawing now helps to move the table
- drag.current.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (drag.current.size === 1) moved.current = 0; };
+    if (e.pointerType === 'mouse') drag.current.clear();
+    drag.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  };
   const move = (e: PointerEvent) => {
-    if (placing && e.pointerType === 'mouse') { mouse.current = true; const r = box.current!.getBoundingClientRect(), el = e.target as Element, id = el.closest('.overlay,.offline') ? undefined : el.getAttribute('data-s'); if (id !== undefined && (!hold!.set || (id && ready.has(id)))) { over3(id, e.clientX - r.left, e.clientY - r.top); aim(id && ready.has(id) ? id : null); } }
-    if (pen.move(e)) { last.current = [e.pointerId, e.clientX, e.clientY]; return; }
-    const o = drag.current.get(e.pointerId);
+    const isMouse = e.pointerType === 'mouse';
+    if (isMouse && !e.buttons) drag.current.clear(); // the button was let go somewhere else
+    if (placing && isMouse) { mouse.current = true; const r = box.current!.getBoundingClientRect(), id = (e.target as Element).closest('.overlay,.offline') ? undefined : what(e.target as Element)?.s ?? ''; if (id !== undefined && (!hold!.set || (id && ready.has(id)))) { over3(id || null, e.clientX - r.left, e.clientY - r.top); aim(id && ready.has(id) ? id : null); } }
+    if (pen.move(e)) { last.current = [e.pointerId, e.clientX, e.clientY]; away(); return; }
+    const o = drag.current.get(e.pointerId), n = drag.current.size;
+    if (isMouse) { if (o && press.drag) away(); else sense(e.target as Element, e.clientX, e.clientY); }
     if (!o) return;
-    const n = drag.current.size, r = box.current!.getBoundingClientRect();
-    if (n === 2) {
-      const other = [...drag.current].find(([id]) => id !== e.pointerId)![1], was = Math.hypot(o.x - other.x, o.y - other.y), now = Math.hypot(e.clientX - other.x, e.clientY - other.y);
-      if (was > 5) zoom(now / was, (e.clientX + other.x) / 2 - r.left, (e.clientY + other.y) / 2 - r.top);
-      moved.current = 99;
-    }
-    moved.current += (Math.abs(e.clientX - o.x) + Math.abs(e.clientY - o.y)) / n;
-    if (moved.current > 6) {
+    if (press.drag) {
+      const r = box.current!.getBoundingClientRect();
+      if (n === 2) {
+        const other = [...drag.current].find(([id]) => id !== e.pointerId)![1], was = Math.hypot(o.x - other.x, o.y - other.y), now = Math.hypot(e.clientX - other.x, e.clientY - other.y);
+        if (was > 5) zoom(now / was, (e.clientX + other.x) / 2 - r.left, (e.clientY + other.y) / 2 - r.top);
+      }
       glide.current = null;
       const c = (cam.current = { ...cam.current }), p = unproject(c, size.w, size.h, o.x - r.left, o.y - r.top), q = unproject(c, size.w, size.h, o.x + (e.clientX - o.x) / n - r.left, o.y + (e.clientY - o.y) / n - r.top);
       c.x += p[0] - q[0]; c.y += p[1] - q[1];
@@ -174,7 +201,15 @@ export function Stage({ wide: full }: { /** the table fills the page, everything
     }
     drag.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
   };
-  const up = (e: PointerEvent) => { pen.up(e); drag.current.delete(e.pointerId); setTimeout(() => { if (!drag.current.size && !pen.busy()) moved.current = 0; }, 60); }; // the click that follows still has to know that something was dragged
+  const up = (e: PointerEvent) => { pen.up(e); drag.current.delete(e.pointerId); };
+  /** a click counts for the space the button was pressed on, even if the hand was not quite still */
+  const clicked = (e: MouseEvent) => {
+    const w = began.current;
+    began.current = null;
+    if (press.drag || !w || (e.target as Element).closest('.overlay,.offline,button')) return;
+    if (w.s) click(w.s);
+    else if (w.q) { s.pile = places.find((q) => q.key === w.q)?.deck ?? null; bump(); }
+  };
 
   // a Public Works card is in my hand and looks for its place
   const hold = s.placing, spotsFor = hold && !s.busy ? s.can?.works[hold.uid] : undefined, ready = useMemo(() => new Map((spotsFor ?? []).filter((o) => !o.err).map((o) => [o.space, o])), [spotsFor]), placing = !!spotsFor && ready.size > 0, my = view.players.find((p) => p.id === s.me);
@@ -191,7 +226,7 @@ export function Stage({ wide: full }: { /** the table fills the page, everything
     if (cash < o.cost) { problem(`It costs ${usd(o.cost)}, you have ${usd(cash)}`); return; }
     over3(id); table.current?.release();
     send({ t: 'act', a: { a: 'works', uid: hold.uid, space: id } });
-    s.placing = null; setHover(null); bump();
+    s.placing = null; bump();
   };
   eye.build = build;
   useEffect(() => { if (s.placing && !s.busy && !s.can?.works[s.placing.uid]?.some((o) => !o.err)) { s.placing = null; bump(); } });
@@ -208,7 +243,6 @@ export function Stage({ wide: full }: { /** the table fills the page, everything
   // spaces to choose from: a question about spaces, or one whose answers are spaces
   const ask = s.mine.find((q) => q.kind === 'space' || (q.kind === 'pick' && !q.space && q.opts!.filter((o) => o.space && !o.off).length > 1)), way = ask?.kind === 'pick' ? new Map(ask.opts!.filter((o) => o.space && !o.off).map((o) => [o.space!, o.id])) : null, can = way ? new Set(way.keys()) : ask ? new Set(ask.spaces) : placing ? new Set(ready.keys()) : null, pickTool = s.pickSpace;
   const click = (id: string) => {
-    if (moved.current > 6) return;
     if (placing) {
       const o = spotsFor!.find((x) => x.space === id);
       if (!ready.has(id)) problem(o?.err ?? (view.deeds[id]?.works ? 'There is already a Public Work here' : view.deeds[id]?.owner === s.me ? 'There is no place for Public Works here' : 'It has to be one of your own properties'));
@@ -220,15 +254,16 @@ export function Stage({ wide: full }: { /** the table fills the page, everything
     if (can?.has(id)) { send({ t: 'answer', id: ask!.id, v: way?.get(id) ?? id }); return; }
     s.open = s.open === id ? null : id; s.from = 'board'; s.held = null;
     if (s.open) look(id);
-    setHover(null);
+    bump(); // the card is not a part of the table: the page has to be drawn again
   };
   const open = new Set(s.mine.flatMap((q) => (q.space ? [q.space] : []))), me = view.players.find((p) => p.id === s.me), focus = full && !s.busy ? cellOf(s.mine.find(atSpace)?.space, me) : undefined;
   // a question about a space that is out of sight: go there
   useEffect(() => { const c = s.look ? cellOf(s.look, me) : focus; s.look = null; if (!c || !size.w || glide.current) return; const p = project(cam.current, size.w, size.h, c.x, c.y); if (p[0] < 30 || p[0] > size.w - 30 || p[1] < head || p[1] > size.h - foot) fly({ ...cam.current, x: c.x, y: c.y, ox: 0, oy: 0 }); }, [focus?.key, s.look]);
   useEffect(() => { if (!rolls || placing) return; const f = (e: KeyboardEvent) => { if (e.key.toLowerCase() === 'r' && !e.ctrlKey && !e.metaKey && !e.altKey && !(e.target as Element).closest('input,textarea,select,.dialog')) send({ t: 'answer', id: rolls.id, v: 'roll' }); }; addEventListener('keydown', f); return () => removeEventListener('keydown', f); }, [rolls?.id, placing]);
   const hv = hover && s.content!.spaces.find((x) => x.id === hover.id), hd = hover && view.deeds[hover.id], ho = hd && view.players.find((p) => p.id === hd.owner), hl = hover && hd?.owner ? s.looks.get(hover.id) : null;
+  useEffect(() => { if (hover && view.deeds[hover.id]?.owner) look(hover.id); }, [hover?.id, view]);
   return (
-    <div class={'stage' + (full ? ' full' : '') + (can || pickTool ? ' choosing' : '') + (placing ? ' placing' : '') + (ink.tool ? ' inking' : '')} ref={box} onContextMenu={(e) => { if (ink.tool || moved.current > 6) e.preventDefault(); }} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onPointerLeave={(e) => { setHover(null); setOver(null); point(''); if (ink.at && !pen.busy()) pen.move(e); }}>
+    <div class={'stage' + (full ? ' full' : '') + (can || pickTool ? ' choosing' : '') + (placing ? ' placing' : '') + (ink.tool ? ' inking' : '')} ref={box} onContextMenu={(e) => { if (ink.tool || press.drag) e.preventDefault(); }} onClick={clicked} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onPointerLeave={(e) => { away(); if (ink.at && !pen.busy()) pen.move(e); }}>
       <div class="world" ref={world}>
         <Ink geo={geo} />
         <svg width={geo.width} height={geo.height} viewBox={`0 0 ${geo.width} ${geo.height}`}>
@@ -239,29 +274,38 @@ export function Stage({ wide: full }: { /** the table fills the page, everything
           {cell && !view.over && <path key={cell.key + view.turn} class="stands" d={shape(cell)} style={{ '--c': active.color }} />}
           <Glow />
           {flat && <FlatDecks list={places} count={count} title={(q) => shown(q)?.title ?? ''} />}
-          <g class="hits decks">{places.map((q) => <rect key={q.key} x={-q.w / 2} y={-q.h / 2} width={q.w} height={q.h} transform={`translate(${q.x} ${q.y}) rotate(${q.r})`} onPointerLeave={() => setOver(null)} onPointerMove={(e) => { if (e.pointerType === 'mouse' && !drag.current.size) { const r = box.current!.getBoundingClientRect(); setHover(null); setOver({ q, x: e.clientX - r.left, y: e.clientY - r.top }); } }} onClick={() => { if (moved.current < 7) { setOver(null); s.pile = q.deck; bump(); } }} />)}</g>
+          <g class="hits decks">{places.map((q) => <rect key={q.key} data-q={q.key} x={-q.w / 2} y={-q.h / 2} width={q.w} height={q.h} transform={`translate(${q.x} ${q.y}) rotate(${q.r})`} />)}</g>
           <g class="hits">{geo.cells.map((c) => {
             const id = c.space.id, pick = can?.has(id), here = cell?.key === c.key;
-            return <rect key={c.key} data-s={id} class={(pick ? 'pick' + (placing && hold!.aim === id ? ' aim' : '') : can ? 'off' : '') + (here ? ' here' : '') + (s.open === id || open.has(id) ? ' open' : '')} x={-c.w / 2} y={-c.h / 2} width={c.w} height={c.h} transform={`translate(${c.x} ${c.y}) rotate(${c.r})`}
-              onClick={() => click(id)} onPointerLeave={() => { setHover(null); point(''); }} onPointerMove={(e) => { if (e.pointerType === 'mouse' && !drag.current.size) { const r = box.current!.getBoundingClientRect(); if (hover?.id !== id && view.deeds[id]?.owner) look(id); point(id); setHover({ id, x: e.clientX - r.left, y: e.clientY - r.top }); } }} />;
+            return <rect key={c.key} data-s={id} data-k={c.key} class={(pick ? 'pick' + (placing && hold!.aim === id ? ' aim' : '') : can ? 'off' : '') + (here ? ' here' : '') + (s.open === id || open.has(id) ? ' open' : '')} x={-c.w / 2} y={-c.h / 2} width={c.w} height={c.h} transform={`translate(${c.x} ${c.y}) rotate(${c.r})`} />;
           })}</g>
           {flat && <Discs geo={geo} view={view} />}
         </svg>
       </div>
       <canvas class="glass" ref={glass} />
-      {hover && hv && moved.current < 7 && <div class="tip" style={{ left: Math.min(hover.x + 16, size.w - 236), top: Math.min(hover.y + 16, size.h - 90) }}>
-        <b>{hv.name}</b>
-        {hv.price !== undefined ? <span>{ho ? <><i class="dot" style={{ background: ho.color }} /> {ho.name}{hd!.mort ? ', mortgaged' : hl ? `, rent ${hl.per ? `${hl.per} x roll` : usd(hl.rent)}` : ''}</> : `Not owned, ${usd(hv.price)}`}</span> : hv.text && <span>{hv.text}</span>}
-        {men.some((m) => m.p.pos === hover.id) && <span>Here: {men.filter((m) => m.p.pos === hover.id).map((m) => m.p.name).join(', ')}</span>}
-        {placing && <span class={ready.has(hover.id) ? 'yes' : 'no'}>{ready.has(hover.id) ? `Build ${card?.title} here for ${usd(ready.get(hover.id)!.cost)}` : spotsFor!.find((o) => o.space === hover.id)?.err ?? 'It cannot be built here'}</span>}
-        {hd?.works && <span>With {cardOf(s.content!, hd.works.id)?.card.title}</span>}
-      </div>}
-      {over && !hover && moved.current < 7 && <div class="tip" style={{ left: Math.min(over.x + 16, size.w - 236), top: Math.min(over.y + 16, size.h - 90) }}>{(() => {
-        const q = over.q, c = shown(q), k = view.piles[q.deck], n = k?.out.length ?? 0;
-        if (q.kind === 'event') return <><b>{c ? c.title : 'Free place'}</b><span>{c ? c.text : 'For a Global Event that stays'}</span></>;
-        if (q.kind === 'out') return <><b>{BACK[q.deck].label}, used</b>{c ? <><span>{n === 1 ? '1 card' : `${n} cards, on top:`}</span><span><u>{c.title}</u> {c.text}</span></> : <span>No used cards yet</span>}</>;
+      {(hover && hv || over) && createPortal(<div class={'tip' + (hover ? ' field' : '')} ref={tip}>{hover && hv ? <>
+        <FieldPic cell={geo.at.get(hover.key) ?? geo.bySpace.get(hover.id)![0]} content={s.content!} size={204} />
+        <div>
+          <b>{hv.name}</b>
+          {hv.price !== undefined ? <>
+            <span>{ho ? <><i class="dot" style={{ background: ho.color }} /> {ho.name}</> : `Not owned, ${usd(hv.price)}`}</span>
+            {ho && <span class="hi">{hd!.mort ? 'Mortgaged, no rent' : hl ? `Rent ${hl.per ? `${hl.per} x roll` : usd(hl.rent)}` : ''}</span>}
+            {ho && hd!.houses > 0 && <span>{hd!.houses === 1 ? '1 house' : hd!.houses < 5 ? `${hd!.houses} houses` : hd!.houses === 5 ? 'Hotel' : 'Skyscraper'}</span>}
+            {!ho && hv.rent && <span>Rent {usd(hv.rent[0])}, hotel {usd(hv.rent[5])}</span>}
+            {!ho && hv.house && <span>One house {usd(hv.house)}</span>}
+            {hd?.works && <span>With {cardOf(s.content!, hd.works.id)?.card.title}</span>}
+          </> : <span class="hi">{about(s.content!, hv)}</span>}
+          {men.some((m) => m.p.pos === hover.id) && <span>Here: {men.filter((m) => m.p.pos === hover.id).map((m) => m.p.name).join(', ')}</span>}
+          {placing && <span class={ready.has(hover.id) ? 'yes' : 'no'}>{ready.has(hover.id) ? `Build ${card?.title} here for ${usd(ready.get(hover.id)!.cost)}` : spotsFor!.find((o) => o.space === hover.id)?.err ?? 'It cannot be built here'}</span>}
+        </div>
+      </> : (() => {
+        const q = places.find((x) => x.key === over);
+        if (!q) return null;
+        const c = shown(q), k = view.piles[q.deck], n = k?.out.length ?? 0;
+        if (q.kind === 'event') return c ? <GameCard card={c} deck={q.deck} rules={s.content!.rules} /> : <><b>Free place</b><span>For a Global Event that stays</span></>;
+        if (q.kind === 'out') return <><b>{BACK[q.deck].label}, used</b>{c ? <><span>{n === 1 ? '1 card' : `${n} cards, on top:`}</span><GameCard card={c} deck={q.deck} rules={s.content!.rules} /></> : <span>No used cards yet</span>}</>;
         return <><b>{BACK[q.deck].label}</b><span>{k?.draw ?? 0} {k?.draw === 1 ? 'card' : 'cards'} left{n > 0 && `, ${n} used`}</span></>;
-      })()}</div>}
+      })()}</div>, document.body)}
       {!full && <Rolled />}
       {rolls && !placing && !s.dice && <RollHere q={rolls.id} shake={(on) => table.current?.shake(on)} />}
       {rolls && !placing && s.dice && !s.dice.rolling && <RollHere q={rolls.id} again shake={(on) => table.current?.shake(on)} />}
@@ -277,7 +321,7 @@ export function Stage({ wide: full }: { /** the table fills the page, everything
       </div>
       {!s.on && <div class="offline">Connection lost. Trying again...</div>}
       {placing && !full && <div class="offline pickhint placehint"><PlaceNote /></div>}
-      {pickTool && <div class="offline pickhint">Click a space on the board <button onClick={() => { s.pickSpace = null; setHover(null); }}>Cancel</button></div>}
+      {pickTool && <div class="offline pickhint">Click a space on the board <button onClick={() => { s.pickSpace = null; bump(); }}>Cancel</button></div>}
     </div>
   );
 }
@@ -294,7 +338,7 @@ function Glow() {
 /** the dice wait to be thrown: click them */
 function RollHere({ q, again, shake }: { q: number; again?: boolean; shake: (on: boolean) => void }) {
   const e = useRef<HTMLButtonElement>(null), [sent, setSent] = useState(false);
-  useEye(() => { const d = eye.dice, b = e.current; if (!d || !b) return; const p = project(eye.cam, eye.w, eye.h, d.x, d.y), r = Math.max(56, d.size * eye.cam.k * 2.3); Object.assign(b.style, { width: 2 * r + 'px', height: 2 * r + 'px', transform: `translate(${p[0] - r}px, ${p[1] - r}px)` }); }, [q]);
+  useEye(() => { const d = eye.dice, b = e.current; if (!d || !b) return; const p = project(eye.cam, eye.w, eye.h, d.x, d.y), r = Math.min(Math.max(56, d.size * eye.cam.k * 2.3), d.room ? d.room * eye.cam.k * 0.86 : 80); Object.assign(b.style, { width: 2 * r + 'px', height: 2 * r + 'px', transform: `translate(${p[0] - r}px, ${p[1] - r}px)` }); }, [q]);
   useEffect(() => () => shake(false), []);
   return <button ref={e} class="rollhere overlay" disabled={sent} aria-label="Roll the dice" onPointerEnter={() => shake(true)} onPointerLeave={() => shake(false)} onClick={() => { shake(false); setSent(true); setTimeout(() => setSent(false), 1500); send({ t: 'answer', id: q, v: 'roll' }); }}><span>{again ? 'Roll again' : 'Roll'}</span></button>;
 }

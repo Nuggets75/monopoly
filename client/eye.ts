@@ -8,7 +8,7 @@ export const eye = {
   /** the part of the page that is not covered by the players above and the hand below */
   head: 0, foot: 0,
   /** where the dice lie and how big they are */
-  dice: null as { x: number; y: number; size: number; tag?: [number, number] } | null, // tag: a free place right below them
+  dice: null as { x: number; y: number; size: number; /** half of the free middle of the board, if they lie there */ room?: number; tag?: [number, number] } | null, // tag: a free place right below them
   /** middle, turn and width of a deck on the page */
   deck: (_: string): { x: number; y: number; r: number; w: number } | null => null,
   /** puts the Public Work I am holding on a space */

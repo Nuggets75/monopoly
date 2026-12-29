@@ -41,9 +41,24 @@ export function Die({ n, size = 44, face, color = 'white' }: { n?: number; size?
   );
 }
 
+/** what happens on a space nobody can buy */
+export function about(c: Content, s: Space): string {
+  const v = (s.v ?? {}) as Record<string, any>, R = c.rules;
+  switch (s.type) {
+    case 'draw': return `Draw the top card of the ${DECK_LABEL[v.deck as DeckId]} deck.`;
+    case 'employee': return 'Draw an Employee card.';
+    case 'gotojail': return 'Go directly to jail. Your turn is over.';
+    case 'jail': return `Landing here is only a visit. In jail you get out with doubles or for ${usd(Number(R.bail))} bail.`;
+    case 'stock': return `Landing here pays everybody their dividends, then you can buy a share.${R.stockPass ? ' Passing pays you your own dividends.' : ''}`;
+    case 'swap': return 'Swap places with another player who is not in jail.';
+    case 'reverse': return 'Your next move goes backwards.';
+    default: return s.text ?? '';
+  }
+}
+
 const HOUSE = ['Rent', '1 house', '2 houses', '3 houses', '4 houses', 'Hotel', 'Skyscraper'];
 /** the title deed of a space with the current rent marked */
-export function DeedCard({ content, space: s, view, rent, compact, children }: { compact?: boolean; content: Content; space: Space; view?: View | null; rent?: { rent: number; why: string[]; per?: number }; children?: ComponentChildren }) {
+export function DeedCard({ content, space: s, view, rent, compact, pic, children }: { compact?: boolean; /** the space as it looks on the board, for spaces nobody can buy */ pic?: ComponentChildren; content: Content; space: Space; view?: View | null; rent?: { rent: number; why: string[]; per?: number }; children?: ComponentChildren }) {
   const g = content.groups.find((x) => x.id === s.group), d = view?.deeds[s.id], owner = view?.players.find((p) => p.id === d?.owner), R = content.rules, tab = (content.tables as Record<string, number[]>)[s.type];
   const size = g ? content.spaces.filter((x) => x.group === g.id).length : 0, have = g && owner ? content.spaces.filter((x) => x.group === g.id && view!.deeds[x.id]?.owner === owner.id).length : 0;
   const kin = tab && owner ? content.spaces.filter((x) => x.type === s.type && view!.deeds[x.id]?.owner === owner.id).length : 0;
@@ -51,7 +66,7 @@ export function DeedCard({ content, space: s, view, rent, compact, children }: {
   return (
     <div class={'deed' + (d?.mort ? ' mort' : '')}>
       <header style={g ? { background: g.color, color: light(g.color.length === 7 ? g.color : '#ffffff') ? '#111' : '#fff' } : undefined}>
-        {!g && <Icon id={spaceIcon(s.type, s.icon, s.v?.deck)} size={58} tint={s.v?.tint as string} />}
+        {!g && (s.price === undefined && pic || <Icon id={spaceIcon(s.type, s.icon, s.v?.deck)} size={58} tint={s.v?.tint as string} />)}
         <h3>{s.name}</h3>
         {g && <small>{g.name}, {size} properties{s.pw ? ', public works space' : ''}</small>}
       </header>
@@ -63,7 +78,7 @@ export function DeedCard({ content, space: s, view, rent, compact, children }: {
       </tbody></table>}
       {compact && tab && <div class={'rents' + (s.type === 'utility' ? ' tight' : '')}>{tab.slice(0, s.type === 'utility' ? 9 : 6).map((n, i) => <span class={kin === i + 1 && !d?.mort ? 'now' : ''}>{i + 1} owned<b>{s.type === 'utility' ? `${n} x roll` : usd(n)}</b></span>)}</div>}
       {!compact && tab && <table><tbody>{tab.slice(0, s.type === 'utility' ? 9 : 6).map((n, i) => <tr class={kin === i + 1 && !d?.mort ? 'now' : ''}><td>{i + 1} owned</td><td>{s.type === 'utility' ? `${n} x roll` : usd(n)}</td></tr>)}{s.type !== 'utility' && <tr class="gap"><td>With its own building x{String(R.transitBuildingMult)}</td><td /></tr>}</tbody></table>}
-      {!g && !tab && s.text && <p class="txt">{s.text}</p>}
+      {!g && !tab && about(content, s) && <p class="txt">{about(content, s)}</p>}
       {s.price !== undefined && <div class="price"><span>Price {usd(s.price)}</span><span>Mortgage {usd(s.price / 2)}</span></div>}
       {view && s.price !== undefined && <div class="state">
         {owner ? <p><span class="dot" style={{ background: owner.color }} /> {owner.name}{d!.mort ? ', mortgaged' : ''}{g ? `, owns ${have} of ${size}` : ''}</p> : <p>Not owned yet</p>}
