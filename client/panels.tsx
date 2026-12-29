@@ -4,6 +4,7 @@ import type { Content, Held, Opt, Player, Prompt, Space, Trade } from '../shared
 import { DECK_LABEL } from '../shared/schema.ts';
 import { cardOf, DeedCard, GameCard } from './cards.tsx';
 import { Icon, Piece, spaceIcon } from './icons.tsx';
+import { point } from './eye.ts';
 import { bump, look, send, st, usd, use } from './store.ts';
 import { TradeText } from './trade.tsx';
 
@@ -12,12 +13,17 @@ const act = (a: object) => send({ t: 'act', a });
 export const Dot = ({ space: x }: { space: Space }) => { const g = st.content!.groups.find((y) => y.id === x.group); return g ? <i class="swatch" style={{ background: g.color }} /> : <Icon id={spaceIcon(x.type, x.icon, x.v?.deck)} size={18} tint={x.v?.tint as string} />; };
 export const playerOf = (id?: string | null) => st.s!.players.find((p) => p.id === id);
 
-// ---------------------------------------------------------------- left: players, events, log
+/** what somebody holds, in numbers */
+export function Chips({ p }: { p: Player }) {
+  const cards = p.hand.length + p.roll3.length, fees = st.s!.extra[p.id]?.court ?? 0;
+  return <>{cards > 0 && <span title="Cards kept"><Icon id="chance" size={13} tint="#d8171e" />{cards}</span>}{p.vouchers.length > 0 && <span title="Travel vouchers"><Icon id="bus" size={14} />{p.vouchers.length}</span>}{p.emps.length > 0 && <span title="Employees"><Icon id="emp" size={14} />{p.emps.length}</span>}{p.works.length > 0 && <span title="Unbuilt Public Works cards"><Icon id="works" size={13} />{p.works.length}</span>}{p.invest > 0 && <span title="Investment"><Icon id="chart" size={13} />{usd(p.invest)}</span>}{fees > 0 && <span class="bad" title="Court fees"><Icon id="scales" size={13} />{usd(fees)}</span>}</>;
+}
+// ---------------------------------------------------------------- the panels of the small layout: players, events, log
 export function Players() {
   const s = use(), v = s.s!, host = s.lobby?.host === s.me, i = v.players.findIndex((p) => p.id === v.turn), order = [...v.players.slice(0)];
   void i;
   return <section class="players" aria-label="Players">{order.map((p) => {
-    const w = s.wait.find((x) => x.p === p.id), seat = s.lobby?.seats.find((x) => x.id === p.id), cards = p.hand.length + p.roll3.length, fees = v.extra[p.id]?.court ?? 0, x = spaceOf(p.pos);
+    const w = s.wait.find((x) => x.p === p.id), seat = s.lobby?.seats.find((x) => x.id === p.id), x = spaceOf(p.pos);
     return <div key={p.id} class={'player' + (v.turn === p.id && !v.over ? ' turn' : '') + (p.out ? ' out' : '') + (s.who === p.id ? ' shown' : '')} style={{ '--c': p.color }}>
       <button class="who" onClick={() => { s.who = s.who === p.id || p.id === s.me ? null : p.id; bump(); }} title={`Show what ${p.name} owns`}>
         <Piece token={p.token} color={p.color} size={46} />
@@ -27,7 +33,7 @@ export function Players() {
         <small class="worth" title="Net worth">{p.out ? '' : usd(v.extra[p.id]?.worth ?? 0)}</small>
       </button>
       {!p.out && <div class="chips">
-        {cards > 0 && <span title="Cards kept"><Icon id="chance" size={13} tint="#d8171e" />{cards}</span>}{p.vouchers.length > 0 && <span title="Travel vouchers"><Icon id="bus" size={14} />{p.vouchers.length}</span>}{p.emps.length > 0 && <span title="Employees"><Icon id="emp" size={14} />{p.emps.length}</span>}{p.works.length > 0 && <span title="Unbuilt Public Works cards"><Icon id="works" size={13} />{p.works.length}</span>}{p.invest > 0 && <span title="Investment"><Icon id="chart" size={13} />{usd(p.invest)}</span>}{fees > 0 && <span class="bad" title="Court fees"><Icon id="scales" size={13} />{usd(fees)}</span>}
+        <Chips p={p} />
         {w && !v.over && !s.busy && p.id !== s.me && <span class="thinking"><i /><i /><i />{w.kind === 'debt' ? 'raises money' : w.title === 'may react' || w.title === 'is bidding' ? w.title : 'chooses'}</span>}
         {w && host && p.id !== s.me && !p.bot && seat && !seat.online && <button onClick={() => send({ t: 'poke', id: p.id })} title="Take the default answer for this player">Answer for them</button>}
       </div>}
@@ -67,7 +73,7 @@ export function Log() {
 const Timer = ({ q }: { q: Prompt }) => (q.left !== undefined ? <div class="timer" key={q.id}><i style={{ animationDuration: `${q.left}ms` }} /></div> : null);
 function Option({ o, big, onClick }: { o: Opt; big?: boolean; onClick: () => void }) {
   const c = o.card?.id ? cardOf(st.content!, o.card.id) : null, x = !c && o.space ? spaceOf(o.space) : null, p = o.player ? playerOf(o.player) : null, back = o.card && !o.card.id;
-  return <button class={`opt ${o.tone ?? ''}${big ? ' big' : ''}${c ? ' card' : ''}`} disabled={o.off} onClick={onClick}>
+  return <button class={`opt ${o.tone ?? ''}${big ? ' big' : ''}${c ? ' card' : ''}`} disabled={o.off} onPointerEnter={o.space ? () => point(o.space!) : undefined} onPointerLeave={o.space ? () => point('') : undefined} onClick={() => { if (o.space) point(''); onClick(); }}>
     {p && <Piece token={p.token} color={p.color} size={26} />}{x && <Dot space={x} />}{c && <span class="script">{DECK_LABEL[c.deck]}</span>}{back && <Icon id={spaceIcon('draw', undefined, o.card!.deck) || { emp: 'emp', works: 'works', travel: 'bus', roll3: 'dice3', global: 'globe' }[o.card!.deck as 'emp'] || ''} size={24} tint={o.card!.deck === 'chance' ? '#d8171e' : o.card!.deck === 'shen' ? '#0a8a34' : undefined} />}
     <span class="label">{c ? c.card.title : o.label}{(o.sub || c) && <small>{[o.sub, c?.card.text].filter(Boolean).join('. ')}</small>}</span>
   </button>;
@@ -82,6 +88,14 @@ export function Action() {
     {!s.mine.length && <Idle me={me} turn={turn} />}
   </section>;
 }
+/** nothing to do for me: who is it that the game waits for */
+export function Waiting({ me, turn }: { me?: Player; turn: Player }) {
+  const s = st, w = s.wait.filter((x) => x.p !== s.me), t = w[0]?.title, c = me?.hand.find((h) => cardOf(s.content!, h.id)?.card.use === 'interrupt');
+  return <div class="waiting">
+    <p>{!me ? 'You are watching.' : s.busy || !w.length ? '' : `${w.map((x) => playerOf(x.p)?.name).join(', ')} ${t && w[0].kind !== 'turn' ? (t === 'may react' || t === 'is bidding' ? t.replace(/^is/, w.length > 1 ? 'are' : 'is') : `decides: ${t}`) : w.length > 1 ? 'have to move' : 'has to move'}`}</p>
+    {c && turn.id !== s.me && s.s!.dice && <button class="opt bad" onClick={() => act({ a: 'interrupt' })}><span class="label">Play "{cardOf(s.content!, c.id)!.card.title}"<small>{cardOf(s.content!, c.id)!.card.text}</small></span></button>}
+  </div>;
+}
 function Idle({ me, turn }: { me?: Player; turn?: Player }) {
   const s = st, w = s.wait.filter((x) => x.p !== s.me);
   const c = me?.hand.find((h) => cardOf(s.content!, h.id)?.card.use === 'interrupt');
@@ -91,7 +105,7 @@ function Idle({ me, turn }: { me?: Player; turn?: Player }) {
     {c && turn?.id !== s.me && s.s!.dice && <button class="opt bad" onClick={() => act({ a: 'interrupt' })}><span class="label">Play "{cardOf(s.content!, c.id)!.card.title}"<small>{cardOf(s.content!, c.id)!.card.text}</small></span></button>}
   </div>;
 }
-function TradeNote({ t }: { t: Trade }) {
+export function TradeNote({ t }: { t: Trade }) {
   const mine = t.from === st.me, o = playerOf(mine ? t.to : t.from)!;
   return <div class="offer"><h4>{mine ? `Your offer to ${o.name}` : `${o.name} offers you a trade`}</h4>
     <div class="two"><div><small>{mine ? 'You give' : 'You get'}</small><TradeText o={t.give} from={playerOf(t.from)!} /></div><div><small>{mine ? 'You get' : 'You give'}</small><TradeText o={t.get} from={playerOf(t.to)!} /></div></div>
@@ -100,26 +114,28 @@ function TradeNote({ t }: { t: Trade }) {
   </div>;
 }
 
-function Ask({ q }: { q: Prompt }) {
+export function Ask({ q, board, hand }: { q: Prompt; /** it pops out of its space */ board?: boolean; /** my cards lie in front of me and can be used there */ hand?: boolean }) {
   const [sent, setSent] = useState(false), [sure, setSure] = useState(false), v = st.s!, me = playerOf(st.me)!;
   const say = (x: any) => { setSent(true); send({ t: 'answer', id: q.id, v: x }); setTimeout(() => setSent(false), 1500); };
   const c = q.card?.id ? cardOf(st.content!, q.card.id) : null, x = spaceOf(q.space);
-  const head = <>{q.title !== c?.card.title && <h3>{q.title}</h3>}{q.text && !(c && q.text === c.card.text) && <p>{q.text}</p>}</>;
+  const head = <>{q.title !== c?.card.title && q.title !== 'Your turn' && !(board && q.title === x?.name) && <h3>{q.title}</h3>}{q.text && !(c && q.text === c.card.text) && !(board && q.text === 'Nobody owns this yet.') && <p>{q.text}</p>}</>;
   if (q.kind === 'turn') {
     const main = q.opts!.filter((o) => o.tone === 'go'), way = q.opts!.filter((o) => o.id[0] === 'v'), rest = q.opts!.filter((o) => o.tone !== 'go' && o.id[0] !== 'v' && o.card), other = q.opts!.filter((o) => o.tone !== 'go' && o.id[0] !== 'v' && !o.card);
     return <div class={'ask turn' + (sent ? ' sent' : '')}>
       {head}
       {main.map((o, i) => <Option key={o.id} o={o} big={i === main.length - 1 || o.id === 'roll'} onClick={() => say(o.id)} />)}
       {other.map((o) => <Option key={o.id} o={o} onClick={() => say(o.id)} />)}
-      {way.length > 0 && <Fold title={q.def === 'roll' ? 'Travel vouchers instead of rolling' : 'Use one of your travel vouchers'} n={way.length} open={q.def === 'roll' ? undefined : true}>{way.map((o) => <Option key={o.id} o={o} onClick={() => say(o.id)} />)}</Fold>}
-      {rest.length > 0 && <Fold title="Cards and helpers you can use now" n={rest.length} open>{rest.map((o) => <Option key={o.id} o={o} onClick={() => say(o.id)} />)}</Fold>}
+      {hand && way.length + rest.length > 0 && <p class="hint">{way.length + rest.length === 1 ? 'The glowing card' : 'The glowing cards'} in your hand can be used now.</p>}
+      {way.length > 0 && <Fold title={q.def === 'roll' ? 'Travel vouchers instead of rolling' : 'Use one of your travel vouchers'} n={way.length} open={q.def === 'roll' ? (hand ? false : undefined) : true}>{way.map((o) => <Option key={o.id} o={o} onClick={() => say(o.id)} />)}</Fold>}
+      {rest.length > 0 && <Fold title="Cards and helpers you can use now" n={rest.length} open={!hand}>{rest.map((o) => <Option key={o.id} o={o} onClick={() => say(o.id)} />)}</Fold>}
     </div>;
   }
   return <div class={'ask' + (sent ? ' sent' : '')}>
     <Timer q={q} />
+    {board && x && <DeedCard content={st.content!} space={x} view={v} compact />}
     {head}
     {c && <GameCard card={c.card} deck={c.deck} rules={st.content!.rules} />}
-    {x && <DeedCard content={st.content!} space={x} view={v} compact />}
+    {x && !board && <DeedCard content={st.content!} space={x} view={v} compact />}
     {q.kind === 'pick' && <div class="opts">{q.opts!.map((o) => <Option key={o.id} o={o} big={q.opts!.length === 1} onClick={() => say(o.id)} />)}</div>}
     {q.kind === 'space' && <SpaceList q={q} say={say} />}
     {(q.kind === 'number' || q.kind === 'bid') && <Amount q={q} say={say} />}
@@ -140,7 +156,7 @@ function SpaceList({ q, say }: { q: Prompt; say: (x: any) => void }) {
     <p class="hint">Click a highlighted space on the board or choose here.</p>
     {(q.opts ?? []).map((o) => <Option key={o.id} o={o} onClick={() => say(o.id)} />)}
     {all.length > 9 && <input class="filter" value={f} placeholder="Search a space or color group" onInput={(e) => setF(e.currentTarget.value)} />}
-    <div class="list">{l.slice(0, 80).map((x) => { const p = playerOf(v.deeds[x.id]?.owner); return <button key={x.id} onClick={() => say(x.id)}><Dot space={x} /><span>{x.name}</span>{p ? <Piece token={p.token} color={p.color} size={20} /> : x.price !== undefined && <small>{usd(x.price)}</small>}</button>; })}</div>
+    <div class="list">{l.slice(0, 80).map((x) => { const p = playerOf(v.deeds[x.id]?.owner); return <button key={x.id} onClick={() => { point(''); say(x.id); }} onPointerEnter={() => point(x.id)} onPointerLeave={() => point('')}><Dot space={x} /><span>{x.name}</span>{p ? <Piece token={p.token} color={p.color} size={20} /> : x.price !== undefined && <small>{usd(x.price)}</small>}</button>; })}</div>
   </div>;
 }
 function Amount({ q, say }: { q: Prompt; say: (x: any) => void }) {
@@ -156,11 +172,16 @@ function Amount({ q, say }: { q: Prompt; say: (x: any) => void }) {
 // ---------------------------------------------------------------- right: what somebody owns
 const TYPES: [string, string][] = [['rail', 'Railroads'], ['cab', 'Cab companies'], ['harbor', 'Harbors'], ['airport', 'Airports'], ['utility', 'Utilities']];
 export function Belongings({ onTrade }: { onTrade: (to?: string) => void }) {
-  const s = use(), v = s.s!, me = playerOf(s.me), p = playerOf(s.who) ?? me ?? v.players[0], own = p.id === s.me, c = s.content!;
-  const [tab, setTab] = useState<'props' | 'cards' | 'stocks'>('props');
-  const props = c.spaces.filter((x) => v.deeds[x.id]?.owner === p.id), cards = p.hand.length + p.vouchers.length + p.roll3.length + p.emps.length + p.works.length + p.court.length, shares = Object.values(p.stocks).reduce((a, n) => a + n, 0);
+  const s = use(), v = s.s!, me = playerOf(s.me), p = playerOf(s.who) ?? me ?? v.players[0], own = p.id === s.me;
   return <section class="mine">
     <header><Piece token={p.token} color={p.color} size={36} /><h3>{own ? 'What you own' : `What ${p.name} owns`}</h3>{!own && me && <button class="link" onClick={() => { s.who = null; bump(); }}>Back to yours</button>}{me && !me.out && !p.out && !v.over && <button class="trade" onClick={() => onTrade(own ? undefined : p.id)}>Trade</button>}</header>
+    <Things p={p} own={own} />
+  </section>;
+}
+export function Things({ p, own }: { p: Player; own: boolean }) {
+  const s = st, v = s.s!, c = s.content!, [tab, setTab] = useState<'props' | 'cards' | 'stocks'>('props');
+  const props = c.spaces.filter((x) => v.deeds[x.id]?.owner === p.id), cards = p.hand.length + p.vouchers.length + p.roll3.length + p.emps.length + p.works.length + p.court.length, shares = Object.values(p.stocks).reduce((a, n) => a + n, 0);
+  return <>
     <nav class="tabs"><button class={tab === 'props' ? 'on' : ''} onClick={() => setTab('props')}>Properties<em>{props.length}</em></button><button class={tab === 'cards' ? 'on' : ''} onClick={() => setTab('cards')}>Cards<em>{cards}</em></button><button class={tab === 'stocks' ? 'on' : ''} onClick={() => setTab('stocks')}>Stocks<em>{shares}</em></button></nav>
     <div class="scroll">
       {tab === 'props' && (props.length ? <>
@@ -170,14 +191,14 @@ export function Belongings({ onTrade }: { onTrade: (to?: string) => void }) {
       {tab === 'cards' && <Cards p={p} own={own} />}
       {tab === 'stocks' && <Stocks p={p} own={own} />}
     </div>
-  </section>;
+  </>;
 }
 const LEVEL = ['', '1 house', '2 houses', '3 houses', '4 houses', 'Hotel', 'Skyscraper'];
-function PropRow({ x, own }: { x: Space; own: boolean }) {
+export function PropRow({ x, own, bare }: { x: Space; own: boolean; /** only the buttons */ bare?: boolean }) {
   const s = st, d = s.s!.deeds[x.id], can = s.can, b = can?.build[x.id], tr = can?.transit[x.id], w = d.works && cardOf(s.content!, d.works.id)?.card, idle = !s.mine.length && s.s!.turn !== s.me;
   const cost = Math.round((x.price ?? 0) / 2);
-  return <div class={'prop' + (d.mort ? ' mort' : '') + (s.open === x.id ? ' open' : '')}>
-    <button class="name" onClick={() => { s.open = s.open === x.id ? null : x.id; if (s.open) look(x.id); bump(); }}>{x.name}<small>{[d.mort ? 'mortgaged' : LEVEL[d.houses], d.bldg ? 'own building' : '', w?.title].filter(Boolean).join(', ')}</small></button>
+  return <div class={'prop' + (d.mort ? ' mort' : '') + (s.open === x.id ? ' open' : '') + (bare ? ' bare' : '')} onPointerEnter={() => point(x.id)} onPointerLeave={() => point('')}>
+    <button class="name" onClick={() => { s.from = 'board'; s.open = s.open === x.id ? null : x.id; if (s.open) look(x.id); bump(); }}>{x.name}<small>{[d.mort ? 'mortgaged' : LEVEL[d.houses], d.bldg ? 'own building' : '', w?.title].filter(Boolean).join(', ')}</small></button>
     {own && !s.s!.over && <span class="acts">
       {b && !d.mort && <button disabled={!!b.err} title={b.err ?? `Build for ${usd(b.cost)}`} onClick={() => act({ a: 'build', space: x.id })}>Build {usd(b.cost)}</button>}
       {tr !== undefined && <button title="Doubles the rent" onClick={() => act({ a: 'transit', space: x.id })}>Upgrade {usd(tr)}</button>}
@@ -196,17 +217,26 @@ function Cards({ p, own }: { p: Player; own: boolean }) {
     {p.court.length > 0 && <div class="cardset"><h4>Court fees, due when leaving jail: {usd(s.s!.extra[p.id]?.court ?? 0)}</h4>{p.court.map((x) => <div class="fee"><span>{x.title}</span><b>{x.per ? 'depends' : usd(x.amount)}</b></div>)}</div>}
     {row('Kept cards', p.hand)}
     {row('Employees', p.emps)}
-    {row('Public Works to build', p.works, (h) => own && s.can && <span class="places">{(s.can.works[h.uid] ?? []).map((o) => <button key={o.space} disabled={!!o.err} title={o.err} onClick={() => act({ a: 'works', uid: h.uid, space: o.space })}>{spaceOf(o.space)?.name} <b>{usd(o.cost)}</b></button>)}{!(s.can.works[h.uid] ?? []).length && <small>You need a property with the little temple on it.</small>}</span>)}
+    {row('Public Works to build', p.works, (h) => own && s.can && <WorksPlaces h={h} />)}
     {row('Travel vouchers', p.vouchers)}
     {row('Roll 3 cards', p.roll3)}
   </>;
 }
+/** where a Public Works card can be built */
+export function WorksPlaces({ h }: { h: Held }) {
+  const l = st.can?.works[h.uid] ?? [];
+  return <span class="places">{l.map((o) => <button key={o.space} disabled={!!o.err} title={o.err} onPointerEnter={() => point(o.space)} onPointerLeave={() => point('')} onClick={() => { point(''); st.held = null; act({ a: 'works', uid: h.uid, space: o.space }); }}>{spaceOf(o.space)?.name} <b>{usd(o.cost)}</b></button>)}{!l.length && <small>You need a property with the little temple on it.</small>}</span>;
+}
+export function StockRow({ k, p, own }: { k: Content['stocks'][number]; p: Player; own: boolean }) {
+  const s = st, idle = !s.mine.length && s.s!.turn !== s.me, n = p.stocks[k.id] ?? 0, on = p.loans[k.id] ?? 0;
+  return <div class={'stock' + (n ? '' : ' none')} style={{ '--c': k.color }}><span>{k.name}<small>{n ? `${n} share${n > 1 ? 's' : ''}, pays ${usd(k.div[n - 1] ?? 0)}` : `${s.s!.bank[k.id] ?? 0} left at ${usd(k.par)}`}{on ? `, ${on} on loan` : ''}</small></span>
+    {own && n > on && <button disabled={idle} title="Borrow half the price of a share. It pays nothing until the loan is repaid" onClick={() => act({ a: 'loan', stock: k.id })}>Loan +{usd(k.par / 2)}</button>}{own && on > 0 && <button disabled={idle} onClick={() => act({ a: 'unloan', stock: k.id })}>Repay</button>}</div>;
+}
 function Stocks({ p, own }: { p: Player; own: boolean }) {
-  const s = st, idle = !s.mine.length && s.s!.turn !== s.me;
+  const s = st;
   return <div class="stocks">
     <div class="invest"><Icon id="chart" size={34} /><span>Investment<small>Pays x{String(s.content!.rules.investPass)} when passing, x{String(s.content!.rules.investLand)} when landing</small></span><b>{usd(p.invest)}</b></div>
-    {s.content!.stocks.map((k) => { const n = p.stocks[k.id] ?? 0, on = p.loans[k.id] ?? 0; return <div class={'stock' + (n ? '' : ' none')} style={{ '--c': k.color }}><span>{k.name}<small>{n ? `${n} share${n > 1 ? 's' : ''}, pays ${usd(k.div[n - 1] ?? 0)}` : `${s.s!.bank[k.id] ?? 0} left at ${usd(k.par)}`}{on ? `, ${on} on loan` : ''}</small></span>
-      {own && n > on && <button disabled={idle} title="Borrow half the price of a share. It pays nothing until the loan is repaid" onClick={() => act({ a: 'loan', stock: k.id })}>Loan +{usd(k.par / 2)}</button>}{own && on > 0 && <button disabled={idle} onClick={() => act({ a: 'unloan', stock: k.id })}>Repay</button>}</div>; })}
+    {s.content!.stocks.map((k) => <StockRow key={k.id} k={k} p={p} own={own} />)}
   </div>;
 }
 

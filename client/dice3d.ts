@@ -101,11 +101,13 @@ export class Dice {
   private cubes: { m: T.Mesh; path: number[]; turn: T.Quaternion }[] = [];
   private steps = 1; private t0 = 0; private ms = 0; private size = 1; private gone = 0;
   private geo = new RoundedBoxGeometry(1, 1, 1, 6, R + 0.01);
-  private a = new T.Quaternion(); private b = new T.Quaternion();
+  private up = new T.Vector3(0.3, 0.2, 1).normalize(); private a = new T.Quaternion(); private b = new T.Quaternion();
+  /** they jump a little, as if in the hand */
+  shaking = false;
   constructor(private ready: () => void) {}
   /** x, y: where they shall end up. from: the direction the hand comes from, in radians */
   throw(l: DieSpec[], x: number, y: number, size: number, from: number, ms: number) {
-    this.clear();
+    this.clear(); this.shaking = false;
     if (!l.length) return;
     // some throws end with a die far away or take too long: the best of a few counts
     let best = tumble(l.length), score = Infinity;
@@ -135,11 +137,12 @@ export class Dice {
     if (out >= 1) { this.clear(); return false; }
     this.group.scale.setScalar(this.size * Math.min(1, 0.4 + (this.ms ? (t - this.t0) / 90 : 1)) * (1 - out * 0.6));
     this.group.position.z = out * 160;
-    for (const c of this.cubes) {
+    this.cubes.forEach((c, n) => {
       const p = c.path, a = i * 7, b = k * 7;
       c.m.position.set(p[a] + (p[b] - p[a]) * u, p[a + 1] + (p[b + 1] - p[a + 1]) * u, p[a + 2] + (p[b + 2] - p[a + 2]) * u);
       c.m.quaternion.copy(this.a.fromArray(p, a + 3)).slerp(this.b.fromArray(p, b + 3), u).multiply(c.turn);
-    }
-    return f < 1 || !!this.gone;
+      if (this.shaking && f >= 1) { const w = t / 95 + n * 2.1; c.m.position.z += 0.34 * Math.abs(Math.sin(w)); c.m.quaternion.premultiply(this.a.setFromAxisAngle(this.up, Math.sin(w * 0.7) * 0.16)); }
+    });
+    return f < 1 || !!this.gone || this.shaking;
   }
 }

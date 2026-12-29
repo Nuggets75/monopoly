@@ -187,6 +187,7 @@ export class Table3D {
   /** the dice roll across the board and stay where they end. from: where the hand is, in degrees */
   roll(l: DieSpec[], x: number, y: number, size: number, from: number, ms: number) { this.dice.throw(l, x, y, size, from * D, ms); this.ask(); }
   pickUp() { this.dice.pickUp(); this.ask(); }
+  shake(on: boolean) { this.dice.shaking = on; this.ask(); }
   /** one card goes from its deck to a player's piece, or from the piece to the discard pile */
   deal(p: Pile, to: { x: number; y: number }, back = false, late = 0) {
     const m = this.cards(p.w, p.h, 1, p.top), at = new T.Vector3(p.x, -p.y, (this.decks.get(p.key)?.z ?? 0) + 1), man = new T.Vector3(to.x, -to.y, 60);

@@ -21,6 +21,12 @@ Behind a reverse proxy, WebSockets have to be passed on for `/ws`.
 
 ## Playing
 
+- The table fills the page. Players are above, your deeds and cards lie in front of you: click one to enlarge it, build,
+  mortgage or use it. Glowing cards can be used right now.
+- A space you have to decide about lights up and its deed pops out next to it. Any space can be clicked. The dice can be
+  clicked too (or press R).
+- The window with your moves and the chat can be dragged anywhere and stay there; a double-click on the head puts them
+  back. The chat fades when nothing happens, Enter opens it.
 - One player hosts a table and shares the link. The host sets the house rules and can switch off cards or whole decks.
 - Computer players can fill empty chairs (they play without a plan).
 - The host has *Undo* and *Table tools* (money, positions, owners, houses, cards...) to put things right by hand.

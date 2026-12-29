@@ -5,10 +5,12 @@ import type { View } from '../shared/protocol.ts';
 import { DECK_LABEL } from '../shared/schema.ts';
 import { Boards, Discs, FlatDecks, Marks, RIM, standing } from './board.tsx';
 import { css, fit, mix, project, unproject, type Cam } from './cam.ts';
+import { eye, hint, moved as sees, point, useEye } from './eye.ts';
+import { atSpace, cellOf } from './hud.tsx';
 import { cardOf, Die, GameCard } from './cards.tsx';
 import { BACK, backOf, faceOf, spots, type Spot } from './decks.ts';
 import type { DieSpec } from './dice3d.ts';
-import { SIZE, type Geo } from './geo.ts';
+import { SIZE, type Cell, type Geo } from './geo.ts';
 import { Piece } from './icons.tsx';
 import { bump, look, remember, ROLL, send, st, usd, use } from './store.ts';
 import { Table3D, type Building, type Pile } from './table3d.ts';
@@ -39,7 +41,7 @@ function town(geo: Geo, v: View, c: Content): Building[] {
   return out;
 }
 
-export function Stage() {
+export function Stage({ wide: full }: { /** the table fills the page, everything else lies on it */ wide?: boolean }) {
   const s = use(), geo = s.geo!, view = s.s!, box = useRef<HTMLDivElement>(null), world = useRef<HTMLDivElement>(null), glass = useRef<HTMLCanvasElement>(null), table = useRef<Table3D | null>(null);
   const [mode, setMode] = useState<Mode>((remember.get('cam', 'board') as Mode) || 'board'), [turn, setTurn] = useState(+remember.get('turn', '0') || 0), [tilt, setTilt] = useState(remember.get('tilt', '1') === '1'), [flat, setFlat] = useState(false);
   const [size, setSize] = useState({ w: 800, h: 600 }), [hover, setHover] = useState<{ id: string; x: number; y: number } | null>(null), [board, setBoard] = useState<number | null>(null), [over, setOver] = useState<{ q: Spot; x: number; y: number } | null>(null);
@@ -77,25 +79,30 @@ export function Stage() {
     t.piles(now.map((p) => late.get(p.key) ?? p));
     if (late.size) setTimeout(() => { if (lands.current === me) table.current?.piles(now); }, 620);
   }, [places, places.map((q) => `${count(q)}${shown(q)?.id ?? ''}`).join(), flat]);
+  eye.deck = (deck) => { const q = places.find((y) => y.key === deck); if (!q || !size.w) return null; const p = project(cam.current, size.w, size.h, q.x, q.y); return { x: p[0], y: p[1], r: q.r + cam.current.r, w: q.w * cam.current.k }; };
   // a card I draw goes to my piece. The cards of others are shown large, coming from their deck
-  useEffect(() => { const x = s.spot, m = x && men.find((q) => q.p.id === x.p), q = x && places.find((y) => y.key === x.deck); if (x && x.act === 'draws' && x.p === s.me && m && q && !calm) table.current?.deal(pile(q), m); }, [s.spot?.n]);
-  const wide = size.w - size.h > 170, foot = wide ? 0 : 38;
+  useEffect(() => { const x = s.spot, m = x && men.find((q) => q.p.id === x.p), q = x && places.find((y) => y.key === x.deck); if (!full && x && x.act === 'draws' && x.p === s.me && m && q && !calm) table.current?.deal(pile(q), m); }, [s.spot?.n]);
+  const wide = !full && size.w - size.h > 170, foot = full ? 116 : wide ? 0 : 38, head = full ? (document.getElementById('hud')?.offsetHeight ?? 62) + 2 : 0, left = full ? 160 : 0;
   const active = view.players.find((p) => p.id === (s.busy && s.moved ? s.moved : view.turn)) ?? view.players[0];
   const cell = active && (geo.at.get(`${active.track}:${active.pos}`) ?? geo.bySpace.get(active.pos)?.[0]);
   const b = board ?? cell?.board ?? 0;
-  // dice are thrown into the middle of the board, or to where the camera looks
+  const rolls = full && !s.busy ? s.mine.find((q) => q.kind === 'turn' && q.opts?.some((o) => o.id === 'roll' && !o.off)) : undefined, thrown = useRef(0);
+  // dice are thrown into the middle of the board, or to where the camera looks. Before my roll they lie there and wait
   useEffect(() => {
     const d = s.dice, t = table.current, c = cam.current;
-    if (!t || !size.w) return;
-    if (!d) { t.pickUp(); return; }
+    if (!size.w || (d && thrown.current === d.n)) return;
+    if (!d && !rolls) { eye.dice = null; t?.pickUp(); return; }
     const on = geo.boards[b], mid: [number, number] = [on.x + on.w / 2, on.y + on.h / 2], p = project(c, size.w, size.h, ...mid), seen = on.w > 0 && (mode === 'board' || mode === 'all') || on.w > 0 && p[0] > size.w * 0.12 && p[0] < size.w * 0.88 && p[1] > size.h * 0.12 && p[1] < size.h * 0.88;
-    const [x, y] = seen ? mid : unproject(c, size.w, size.h, size.w / 2, size.h * 0.66);
-    t.roll(diceOf(d), x, y, Math.max(76, (size.w < 600 ? 27 : 40) / c.k), -90 + (Math.random() - 0.5) * 80 + c.r, d.rolling ? ROLL : 0);
-    if (seen) return;
+    const [x, y] = seen ? mid : unproject(c, size.w, size.h, size.w / 2, size.h * 0.66), big = Math.max(76, (size.w < 600 ? 27 : 40) / c.k);
+    eye.dice = { x, y, size: big };
+    if (d) thrown.current = d.n;
+    t?.roll(d ? diceOf(d) : [{ v: '6', color: 'white' }, { v: '5', color: 'white' }, ...(String(s.content!.rules.speedFaces) ? [{ v: 'M', color: 'red' as const, speed: true }] : [])], x, y, big, -90 + (Math.random() - 0.5) * 80 + c.r, d?.rolling ? ROLL : 0);
+    sees();
+    if (seen || !d) return;
     const n = setTimeout(() => table.current?.pickUp(), ROLL + 2400);
     return () => clearTimeout(n);
-  }, [s.dice?.n, flat]);
-  const paint = () => { const w = world.current; if (w) { w.style.willChange = 'transform'; w.style.transform = css(cam.current, size.w, size.h); clearTimeout(rest.current); rest.current = setTimeout(() => { if (world.current) world.current.style.willChange = 'auto'; }, 160) as unknown as number; } table.current?.view(cam.current); };
+  }, [s.dice?.n, flat, rolls?.id]);
+  const paint = () => { eye.cam = cam.current; eye.w = size.w; eye.h = size.h; eye.head = head; eye.foot = foot; sees(); const w = world.current; if (w) { w.style.willChange = 'transform'; w.style.transform = css(cam.current, size.w, size.h); clearTimeout(rest.current); rest.current = setTimeout(() => { if (world.current) world.current.style.willChange = 'auto'; }, 160) as unknown as number; } table.current?.view(cam.current); };
   const fly = (to: Cam) => {
     const calm = first.current || matchMedia('(prefers-reduced-motion: reduce)').matches;
     first.current = false;
@@ -108,11 +115,12 @@ export function Stage() {
   useEffect(() => {
     if (size.w < 10) return;
     const t = tilt ? TILT : 0;
-    if (mode === 'all') fly(fit(-RIM, -RIM, geo.width + 2 * RIM, geo.height + 2 * RIM, turn, t, size.w, size.h, 8, foot));
-    else if (mode === 'board') fly(b ? fit(geo.mat.x - RIM, -RIM, geo.mat.w + 2 * RIM, geo.height + 2 * RIM, turn, t, size.w, size.h, 8, foot) : fit(-RIM, -RIM, SIZE + 2 * RIM, SIZE + 2 * RIM, turn, t, size.w, size.h, 8, foot));
+    const all = () => fit(-RIM, -RIM, geo.width + 2 * RIM, geo.height + 2 * RIM, turn, t, size.w, size.h, 8, foot, head, left), one = () => (b ? fit(geo.mat.x - RIM, -RIM, geo.mat.w + 2 * RIM, geo.height + 2 * RIM, turn, t, size.w, size.h, 8, foot, head, left) : fit(-RIM, -RIM, SIZE + 2 * RIM, SIZE + 2 * RIM, turn, t, size.w, size.h, 8, foot, head, left));
+    if (mode === 'all') fly(all());
+    else if (mode === 'board') { const o = one(), a = all(); fly(full && board === null && a.k > o.k * 0.74 ? a : o); }
     else if (mode === 'close' && cell) fly({ x: cell.x, y: cell.y, k: Math.max(0.7, Math.min(size.w, size.h) / 820), r: turn, t, ox: 0, oy: size.h * 0.05 });
     else fly({ ...cam.current, r: turn, t });
-  }, [mode === 'free' ? 'free' : mode, b, size.w, size.h, turn, tilt, geo, mode === 'close' ? cell?.key : '']);
+  }, [mode === 'free' ? 'free' : mode, board, b, head, size.w, size.h, turn, tilt, geo, mode === 'close' ? cell?.key : '']);
   const choose = (m: Mode, n: number | null = null) => { setMode(m); setBoard(n); if (m !== 'free') remember.set('cam', m); };
 
   const zoom = (f: number, px: number, py: number) => {
@@ -151,29 +159,37 @@ export function Stage() {
   };
   const up = (e: PointerEvent) => { drag.current.delete(e.pointerId); };
 
-  const ask = s.mine.find((q) => q.kind === 'space'), can = ask ? new Set(ask.spaces) : null, pickTool = s.pickSpace;
+  // spaces to choose from: a question about spaces, or one whose answers are spaces
+  const ask = s.mine.find((q) => q.kind === 'space' || (q.kind === 'pick' && !q.space && q.opts!.filter((o) => o.space && !o.off).length > 1)), way = ask?.kind === 'pick' ? new Map(ask.opts!.filter((o) => o.space && !o.off).map((o) => [o.space!, o.id])) : null, can = way ? new Set(way.keys()) : ask ? new Set(ask.spaces) : null, pickTool = s.pickSpace;
   const click = (id: string) => {
     if (moved.current > 6) return;
     if (pickTool) { s.pickSpace = null; pickTool(id); return; }
-    if (can?.has(id)) { send({ t: 'answer', id: ask!.id, v: id }); return; }
-    s.open = s.open === id ? null : id;
+    if (can?.has(id)) { send({ t: 'answer', id: ask!.id, v: way?.get(id) ?? id }); return; }
+    s.open = s.open === id ? null : id; s.from = 'board'; s.held = null;
     if (s.open) look(id);
     setHover(null);
   };
-  const open = new Set(s.mine.flatMap((q) => (q.space ? [q.space] : [])));
+  const open = new Set(s.mine.flatMap((q) => (q.space ? [q.space] : []))), me = view.players.find((p) => p.id === s.me), focus = full && !s.busy ? cellOf(s.mine.find(atSpace)?.space, me) : undefined;
+  // a question about a space that is out of sight: go there
+  useEffect(() => { const c = s.look ? cellOf(s.look, me) : focus; s.look = null; if (!c || !size.w || glide.current) return; const p = project(cam.current, size.w, size.h, c.x, c.y); if (p[0] < 30 || p[0] > size.w - 30 || p[1] < head || p[1] > size.h - foot) fly({ ...cam.current, x: c.x, y: c.y, ox: 0, oy: 0 }); }, [focus?.key, s.look]);
+  useEffect(() => { if (!rolls) return; const f = (e: KeyboardEvent) => { if (e.key.toLowerCase() === 'r' && !e.ctrlKey && !e.metaKey && !e.altKey && !(e.target as Element).closest('input,textarea,select,.dialog')) send({ t: 'answer', id: rolls.id, v: 'roll' }); }; addEventListener('keydown', f); return () => removeEventListener('keydown', f); }, [rolls?.id]);
   const hv = hover && s.content!.spaces.find((x) => x.id === hover.id), hd = hover && view.deeds[hover.id], ho = hd && view.players.find((p) => p.id === hd.owner), hl = hover && hd?.owner ? s.looks.get(hover.id) : null;
   return (
-    <div class={'stage' + (can || pickTool ? ' choosing' : '')} ref={box} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onPointerLeave={() => { setHover(null); setOver(null); }}>
+    <div class={'stage' + (full ? ' full' : '') + (can || pickTool ? ' choosing' : '')} ref={box} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onPointerLeave={() => { setHover(null); setOver(null); point(''); }}>
       <div class="world" ref={world}>
         <svg width={geo.width} height={geo.height} viewBox={`0 0 ${geo.width} ${geo.height}`}>
           <Boards geo={geo} content={s.content!} />
           <Owned geo={geo} deeds={view.deeds} players={view.players} flat={flat} />
+          <Trail />
+          {focus && <path class="dimmed" fill-rule="evenodd" d={`M-3000-3000H${geo.width + 3000}V${geo.height + 3000}H-3000z${shape(focus)}`} />}
+          {cell && !view.over && <path key={cell.key + view.turn} class="stands" d={shape(cell)} style={{ '--c': active.color }} />}
+          <Glow />
           {flat && <FlatDecks list={places} count={count} title={(q) => shown(q)?.title ?? ''} />}
           <g class="hits decks">{places.map((q) => <rect key={q.key} x={-q.w / 2} y={-q.h / 2} width={q.w} height={q.h} transform={`translate(${q.x} ${q.y}) rotate(${q.r})`} onPointerLeave={() => setOver(null)} onPointerMove={(e) => { if (e.pointerType === 'mouse' && !drag.current.size) { const r = box.current!.getBoundingClientRect(); setHover(null); setOver({ q, x: e.clientX - r.left, y: e.clientY - r.top }); } }} onClick={() => { if (moved.current < 7) { setOver(null); s.pile = q.deck; bump(); } }} />)}</g>
           <g class="hits">{geo.cells.map((c) => {
             const id = c.space.id, pick = can?.has(id), here = cell?.key === c.key;
             return <rect key={c.key} class={(pick ? 'pick' : can ? 'off' : '') + (here ? ' here' : '') + (s.open === id || open.has(id) ? ' open' : '')} x={-c.w / 2} y={-c.h / 2} width={c.w} height={c.h} transform={`translate(${c.x} ${c.y}) rotate(${c.r})`}
-              onClick={() => click(id)} onPointerMove={(e) => { if (e.pointerType === 'mouse' && !drag.current.size) { const r = box.current!.getBoundingClientRect(); if (hover?.id !== id && view.deeds[id]?.owner) look(id); setHover({ id, x: e.clientX - r.left, y: e.clientY - r.top }); } }} />;
+              onClick={() => click(id)} onPointerMove={(e) => { if (e.pointerType === 'mouse' && !drag.current.size) { const r = box.current!.getBoundingClientRect(); if (hover?.id !== id && view.deeds[id]?.owner) look(id); point(id); setHover({ id, x: e.clientX - r.left, y: e.clientY - r.top }); } }} />;
           })}</g>
           {flat && <Discs geo={geo} view={view} />}
         </svg>
@@ -191,13 +207,15 @@ export function Stage() {
         if (q.kind === 'out') return <><b>{BACK[q.deck].label}, used</b>{c ? <><span>{n === 1 ? '1 card' : `${n} cards, on top:`}</span><span><u>{c.title}</u> {c.text}</span></> : <span>No used cards yet</span>}</>;
         return <><b>{BACK[q.deck].label}</b><span>{k?.draw ?? 0} {k?.draw === 1 ? 'card' : 'cards'} left{n > 0 && `, ${n} used`}</span></>;
       })()}</div>}
-      <Rolled />
-      <Spotlight from={(deck) => { const q = places.find((y) => y.key === deck); if (!q || !size.w) return null; const p = project(cam.current, size.w, size.h, q.x, q.y); return { x: Math.max(-size.w, Math.min(size.w, p[0] - size.w / 2)), y: p[1] - size.h / 2, r: q.r + cam.current.r, k: q.w * cam.current.k / Math.min(330, size.w * 0.86) }; }} />
+      {!full && <Rolled />}
+      {rolls && !s.dice && <RollHere q={rolls.id} shake={(on) => table.current?.shake(on)} />}
+      {rolls && s.dice && !s.dice.rolling && <RollHere q={rolls.id} again shake={(on) => table.current?.shake(on)} />}
+      <Spotlight from={(deck) => { const q = places.find((y) => y.key === deck); if (!q || !size.w) return null; const p = project(cam.current, size.w, size.h, q.x, q.y); return { x: Math.max(-size.w, Math.min(size.w, p[0] - size.w / 2)), y: p[1] - size.h / 2, r: q.r + cam.current.r, k: q.w * cam.current.k / Math.min(330, size.w * 0.86) }; }} seat={(id) => { const r = full && document.querySelector(id === s.me ? '#hand' : `[data-seat="${id}"]`)?.getBoundingClientRect(); return r ? { x: r.left + r.width / 2 - size.w / 2, y: r.top + r.height / 2 - size.h / 2, r: 0, k: 0.3 } : null; }} />
       <div class="banners" aria-live="polite">{s.banners.map((x) => { const p = view.players.find((y) => y.id === x.p); return <div key={x.id} class={'banner ' + (x.tone ?? '')}>{p && <Piece token={p.token} color={p.color} size={34} />}<span><b>{x.title}</b>{x.text && <small>{x.text}</small>}</span></div>; })}</div>
       <div class={'cams overlay' + (wide ? ' tall' : '')}>
-        <button class={mode === 'board' && board === null ? 'on' : ''} onClick={() => choose('board')} title="Whole board of the player whose turn it is">Follow</button>
+        <button class={mode === 'board' && board === null ? 'on' : ''} onClick={() => choose('board')} title={full ? 'The whole table' : 'Whole board of the player whose turn it is'}>{full ? 'Table' : 'Follow'}</button>
         <button class={mode === 'close' ? 'on' : ''} onClick={() => choose('close')} title="Close to the moving piece">Close</button>
-        {<><button class={mode === 'board' && board === 0 ? 'on' : ''} onClick={() => choose('board', 0)}>Board 1</button><button class={mode === 'board' && board === 1 ? 'on' : ''} onClick={() => choose('board', 1)}>{geo.boards[1].w ? 'Board 2' : 'Cards'}</button><button class={mode === 'all' ? 'on' : ''} onClick={() => choose('all')}>Both</button></>}
+        {<><button class={mode === 'board' && board === 0 ? 'on' : ''} onClick={() => choose('board', 0)}>Board 1</button><button class={mode === 'board' && board === 1 ? 'on' : ''} onClick={() => choose('board', 1)}>{geo.boards[1].w ? 'Board 2' : 'Cards'}</button>{!full && <button class={mode === 'all' ? 'on' : ''} onClick={() => choose('all')}>Both</button>}</>}
         <button class={tilt ? 'on' : ''} aria-pressed={tilt} onClick={() => { setTilt(!tilt); remember.set('tilt', tilt ? '0' : '1'); }} title="Look at the board from the side or from above">Tilt</button>
         <button onClick={() => { setTurn(turn + 90); remember.set('turn', String((turn + 90) % 360)); }} title="Turn the board">Turn</button>
       </div>
@@ -207,6 +225,22 @@ export function Stage() {
   );
 }
 
+const shape = (c: Cell) => { const a = c.r * Math.PI / 180, q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => { const x = i * c.w / 2, y = j * c.h / 2; return `${(c.x + x * Math.cos(a) - y * Math.sin(a)).toFixed(1)} ${(c.y + x * Math.sin(a) + y * Math.cos(a)).toFixed(1)}`; }); return `M${q.join('L')}z`; };
+/** the spaces a piece has just walked over */
+function Trail() { const s = use(); return <g class="trail">{s.trail.map((x) => { const c = s.geo!.at.get(x.key); return c && <path key={x.n} d={shape(c)} fill={x.c} />; })}</g>; }
+/** the space that is pointed at in the hand or in a list */
+function Glow() {
+  const [id, set] = useState('');
+  useEffect(() => { const f = () => set(hint.id); hint.on.add(f); return () => { hint.on.delete(f); }; }, []);
+  return <g class="glow">{id && st.geo!.bySpace.get(id)?.map((c) => <path key={c.key} d={shape(c)} />)}</g>;
+}
+/** the dice wait to be thrown: click them */
+function RollHere({ q, again, shake }: { q: number; again?: boolean; shake: (on: boolean) => void }) {
+  const e = useRef<HTMLButtonElement>(null), [sent, setSent] = useState(false);
+  useEye(() => { const d = eye.dice, b = e.current; if (!d || !b) return; const p = project(eye.cam, eye.w, eye.h, d.x, d.y), r = Math.max(56, d.size * eye.cam.k * 2.3); Object.assign(b.style, { width: 2 * r + 'px', height: 2 * r + 'px', transform: `translate(${p[0] - r}px, ${p[1] - r}px)` }); }, [q]);
+  useEffect(() => () => shake(false), []);
+  return <button ref={e} class="rollhere overlay" disabled={sent} aria-label="Roll the dice" onPointerEnter={() => shake(true)} onPointerLeave={() => shake(false)} onClick={() => { shake(false); setSent(true); setTimeout(() => setSent(false), 1500); send({ t: 'answer', id: q, v: 'roll' }); }}><span>{again ? 'Roll again' : 'Roll'}</span></button>;
+}
 type Thrown = NonNullable<typeof st.dice>;
 const diceOf = (d: Thrown): DieSpec[] => [...d.white.map((n) => ({ v: String(n), color: d.why === 'Roll 3' ? 'blue' as const : 'white' as const })), ...d.extra.map((n) => ({ v: String(n), color: 'blue' as const })), ...(d.speed ? [{ v: d.speed, color: 'red' as const, speed: true }] : [])];
 /** what was rolled, to read at a glance */
@@ -218,13 +252,14 @@ function Rolled() {
 }
 
 /** the card that was just drawn or played, or the bids of an auction */
-function Spotlight({ from }: { from: (deck: string) => { x: number; y: number; r: number; k: number } | null }) {
-  const s = use(), at = s.spot?.act === 'draws' ? from(s.spot.deck) : null, start = at ? { '--fx': `${at.x}px`, '--fy': `${at.y}px`, '--fr': `${((at.r % 360) + 540) % 360 - 180}deg`, '--fk': at.k } as any : undefined, v = s.s!, c = s.spot && cardOf(s.content!, s.spot.id), who = s.spot && v.players.find((p) => p.id === s.spot!.p);
+type Start = { x: number; y: number; r: number; k: number } | null;
+function Spotlight({ from, seat }: { from: (deck: string) => Start; seat: (p: string) => Start }) {
+  const s = use(), at = s.spot ? (s.spot.act === 'plays' ? seat(s.spot.p) : from(s.spot.deck)) : null, start = at ? { '--fx': `${at.x}px`, '--fy': `${at.y}px`, '--fr': `${((at.r % 360) + 540) % 360 - 180}deg`, '--fk': at.k } as any : undefined, v = s.s!, c = s.spot && cardOf(s.content!, s.spot.id), who = s.spot && v.players.find((p) => p.id === s.spot!.p);
   if (s.bids) {
     const w = v.players.find((p) => p.id === s.bids!.winner), x = s.content!.spaces.find((y) => y.id === s.bids!.space);
     return <div class="spot bids overlay"><h4>{x?.name}</h4>{Object.entries(s.bids.bids).sort((a, b) => b[1] - a[1]).map(([id, n]) => { const p = v.players.find((y) => y.id === id)!; return <p class={id === s.bids!.winner ? 'won' : ''}><Piece token={p.token} color={p.color} size={24} /><span>{p.name}</span><b>{usd(n)}</b></p>; })}<small>{w ? `${w.name} gets it` : 'Nobody wants it'}</small></div>;
   }
   if (s.spot && !s.spot.id && who) return <div key={s.spot.n} class={'spot overlay' + (at ? ' dealt' : '')} style={start}><small><Piece token={who.token} color={who.color} size={24} /> {who.name} keeps a card</small><div class={`gcard back d-${s.spot.deck}`}><span class="script">{DECK_LABEL[s.spot.deck]}</span></div></div>;
   if (!c || !who || s.mine.some((q) => q.card?.id === c.card.id)) return null;
-  return <div key={s.spot!.n} class={'spot overlay' + (at ? ' dealt' : '')} style={start} onClick={() => { s.spot = null; }}><small><Piece token={who.token} color={who.color} size={24} /> {who.name} {s.spot!.act === 'plays' ? 'plays' : 'draws'}</small><GameCard card={c.card} deck={s.spot!.deck} rules={s.content!.rules} /></div>;
+  return <div key={s.spot!.n} class={'spot overlay' + (at ? ' dealt' : '')} style={start} onClick={() => { s.spot = null; }}><small><Piece token={who.token} color={who.color} size={24} /> {who.name} {s.spot!.act === 'plays' ? 'plays' : s.spot!.act === 'gets' ? 'gets' : 'draws'}</small><GameCard card={c.card} deck={s.spot!.deck} rules={s.content!.rules} /></div>;
 }

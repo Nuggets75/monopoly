@@ -61,7 +61,7 @@ export function DeedCard({ content, space: s, view, rent, compact, children }: {
         <tr class="gap"><td>Without houses: majority x{String(R.majorityMult)}, monopoly x{String(R.monopolyMult)}</td><td /></tr>
         <tr><td>One house</td><td>{usd(s.house ?? 0)}</td></tr>
       </tbody></table>}
-      {compact && tab && <div class="rents">{tab.slice(0, s.type === 'utility' ? 9 : 6).map((n, i) => <span class={kin === i + 1 && !d?.mort ? 'now' : ''}>{i + 1} owned<b>{s.type === 'utility' ? `${n} x roll` : usd(n)}</b></span>)}</div>}
+      {compact && tab && <div class={'rents' + (s.type === 'utility' ? ' tight' : '')}>{tab.slice(0, s.type === 'utility' ? 9 : 6).map((n, i) => <span class={kin === i + 1 && !d?.mort ? 'now' : ''}>{i + 1} owned<b>{s.type === 'utility' ? `${n} x roll` : usd(n)}</b></span>)}</div>}
       {!compact && tab && <table><tbody>{tab.slice(0, s.type === 'utility' ? 9 : 6).map((n, i) => <tr class={kin === i + 1 && !d?.mort ? 'now' : ''}><td>{i + 1} owned</td><td>{s.type === 'utility' ? `${n} x roll` : usd(n)}</td></tr>)}{s.type !== 'utility' && <tr class="gap"><td>With its own building x{String(R.transitBuildingMult)}</td><td /></tr>}</tbody></table>}
       {!g && !tab && s.text && <p class="txt">{s.text}</p>}
       {s.price !== undefined && <div class="price"><span>Price {usd(s.price)}</span><span>Mortgage {usd(s.price / 2)}</span></div>}
