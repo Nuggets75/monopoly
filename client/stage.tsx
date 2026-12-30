@@ -15,6 +15,7 @@ import { SIZE, type Cell, type Geo } from './geo.ts';
 import { Piece } from './icons.tsx';
 import { PlaceNote } from './panels.tsx';
 import { press } from './press.ts';
+import { Grip, size as sizeOf, ui } from './size.tsx';
 import { bump, look, problem, remember, ROLL, send, st, usd, use } from './store.ts';
 import { Table3D, type Building, type Pile } from './table3d.ts';
 
@@ -90,7 +91,7 @@ export function Stage({ wide: full }: { /** the table fills the page, everything
   eye.deck = (deck) => { const q = places.find((y) => y.key === deck); if (!q || !size.w) return null; const p = project(cam.current, size.w, size.h, q.x, q.y); return { x: p[0], y: p[1], r: q.r + cam.current.r, w: q.w * cam.current.k }; };
   // a card I draw goes to my piece. The cards of others are shown large, coming from their deck
   useEffect(() => { const x = s.spot, m = x && men.find((q) => q.p.id === x.p), q = x && places.find((y) => y.key === x.deck); if (!full && x && x.act === 'draws' && x.p === s.me && m && q && !calm) table.current?.deal(pile(q), m); }, [s.spot?.n]);
-  const wide = !full && size.w - size.h > 170, foot = full ? 116 : wide ? 0 : 38, head = full ? (document.getElementById('hud')?.offsetHeight ?? 62) + 2 : 0, left = full ? 160 : 0;
+  const wide = !full && size.w - size.h > 170, foot = full ? Math.round(116 * sizeOf('hand')) : wide ? 0 : 38, head = full ? (document.getElementById('hud')?.offsetHeight ?? 62) + 2 : 0, left = full ? 160 * ui() : 0;
   const active = view.players.find((p) => p.id === (s.busy && s.moved ? s.moved : view.turn)) ?? view.players[0];
   const cell = active && (geo.at.get(`${active.track}:${active.pos}`) ?? geo.bySpace.get(active.pos)?.[0]);
   const b = board ?? cell?.board ?? 0;
@@ -151,7 +152,7 @@ export function Stage({ wide: full }: { /** the table fills the page, everything
     else if (mode === 'board') { const o = one(), a = all(); fly(full && board === null && a.k > o.k * 0.74 ? a : o); }
     else if (mode === 'close' && cell) fly({ x: cell.x, y: cell.y, k: Math.max(0.7, Math.min(size.w, size.h) / 820), r: turn, t, ox: 0, oy: size.h * 0.05 });
     else fly({ ...cam.current, r: turn, t });
-  }, [mode === 'free' ? 'free' : mode, board, b, head, size.w, size.h, turn, tilt, geo, mode === 'close' ? cell?.key : '']);
+  }, [mode === 'free' ? 'free' : mode, board, b, head, foot, size.w, size.h, turn, tilt, geo, mode === 'close' ? cell?.key : '']);
   const choose = (m: Mode, n: number | null = null) => { setMode(m); setBoard(n); if (m !== 'free') remember.set('cam', m); };
 
   const zoom = (f: number, px: number, py: number) => {
@@ -283,7 +284,7 @@ export function Stage({ wide: full }: { /** the table fills the page, everything
         </svg>
       </div>
       <canvas class="glass" ref={glass} />
-      {(hover && hv || over) && createPortal(<div class={'tip' + (hover ? ' field' : '')} ref={tip}>{hover && hv ? <>
+      {(hover && hv || over) && createPortal(<div class="tipbox" ref={tip}><div class={'tip' + (hover ? ' field' : '')} style={{ zoom: Math.min(sizeOf('pop'), innerHeight / 240, innerWidth / 420) }}>{hover && hv ? <>
         <FieldPic cell={geo.at.get(hover.key) ?? geo.bySpace.get(hover.id)![0]} content={s.content!} size={204} />
         <div>
           <b>{hv.name}</b>
@@ -305,20 +306,20 @@ export function Stage({ wide: full }: { /** the table fills the page, everything
         if (q.kind === 'event') return c ? <GameCard card={c} deck={q.deck} rules={s.content!.rules} /> : <><b>Free place</b><span>For a Global Event that stays</span></>;
         if (q.kind === 'out') return <><b>{BACK[q.deck].label}, used</b>{c ? <><span>{n === 1 ? '1 card' : `${n} cards, on top:`}</span><GameCard card={c} deck={q.deck} rules={s.content!.rules} /></> : <span>No used cards yet</span>}</>;
         return <><b>{BACK[q.deck].label}</b><span>{k?.draw ?? 0} {k?.draw === 1 ? 'card' : 'cards'} left{n > 0 && `, ${n} used`}</span></>;
-      })()}</div>, document.body)}
+      })()}</div></div>, document.body)}
       {!full && <Rolled />}
       {rolls && !placing && !s.dice && <RollHere q={rolls.id} shake={(on) => table.current?.shake(on)} />}
       {rolls && !placing && s.dice && !s.dice.rolling && <RollHere q={rolls.id} again shake={(on) => table.current?.shake(on)} />}
-      <Spotlight from={(deck) => { const q = places.find((y) => y.key === deck); if (!q || !size.w) return null; const p = project(cam.current, size.w, size.h, q.x, q.y); return { x: Math.max(-size.w, Math.min(size.w, p[0] - size.w / 2)), y: p[1] - size.h / 2, r: q.r + cam.current.r, k: q.w * cam.current.k / Math.min(330, size.w * 0.86) }; }} seat={(id) => { const r = full && document.querySelector(id === s.me ? '#hand' : `[data-seat="${id}"]`)?.getBoundingClientRect(); return r ? { x: r.left + r.width / 2 - size.w / 2, y: r.top + r.height / 2 - size.h / 2, r: 0, k: 0.3 } : null; }} />
+      <Spotlight from={(deck) => { const q = places.find((y) => y.key === deck); if (!q || !size.w) return null; const p = project(cam.current, size.w, size.h, q.x, q.y); return { x: Math.max(-size.w, Math.min(size.w, p[0] - size.w / 2)), y: p[1] - size.h / 2, r: q.r + cam.current.r, k: q.w * cam.current.k / Math.min(330 * sizeOf('pop'), size.w * 0.86) }; }} seat={(id) => { const r = full && document.querySelector(id === s.me ? '#hand' : `[data-seat="${id}"]`)?.getBoundingClientRect(); return r ? { x: r.left + r.width / 2 - size.w / 2, y: r.top + r.height / 2 - size.h / 2, r: 0, k: 0.3 } : null; }} />
       <div class="banners" aria-live="polite">{s.banners.map((x) => { const p = view.players.find((y) => y.id === x.p); return <div key={x.id} class={'banner ' + (x.tone ?? '')}>{p && <Piece token={p.token} color={p.color} size={34} />}<span><b>{x.title}</b>{x.text && <small>{x.text}</small>}</span></div>; })}</div>
-      {me && <Pens host={s.lobby?.host === s.me} row={wide} />}
-      <div class={'cams overlay' + (wide ? ' tall' : '')}>
+      {me && <Pens host={s.lobby?.host === s.me} row={wide} grip={full} />}
+      <div class="campos overlay"><div class={'cams overlay' + (wide ? ' tall' : '')}>
         <button class={mode === 'board' && board === null ? 'on' : ''} onClick={() => choose('board')} title={full ? 'The whole table' : 'Whole board of the player whose turn it is'}>{full ? 'Table' : 'Follow'}</button>
         <button class={mode === 'close' ? 'on' : ''} onClick={() => choose('close')} title="Close to the moving piece">Close</button>
         {<><button class={mode === 'board' && board === 0 ? 'on' : ''} onClick={() => choose('board', 0)}>Board 1</button><button class={mode === 'board' && board === 1 ? 'on' : ''} onClick={() => choose('board', 1)}>{geo.boards[1].w ? 'Board 2' : 'Cards'}</button>{!full && <button class={mode === 'all' ? 'on' : ''} onClick={() => choose('all')}>Both</button>}</>}
         <button class={tilt ? 'on' : ''} aria-pressed={tilt} onClick={() => { setTilt(!tilt); remember.set('tilt', tilt ? '0' : '1'); }} title="Look at the board from the side or from above">Tilt</button>
         <button onClick={() => { setTurn(turn + 90); remember.set('turn', String((turn + 90) % 360)); }} title="Turn the board">Turn</button>
-      </div>
+      </div>{full && <Grip part="cams" at="lb" box=".campos" hold={(r) => [r.right, r.top]} />}</div>
       {!s.on && <div class="offline">Connection lost. Trying again...</div>}
       {placing && !full && <div class="offline pickhint placehint"><PlaceNote /></div>}
       {pickTool && <div class="offline pickhint">Click a space on the board <button onClick={() => { s.pickSpace = null; bump(); }}>Cancel</button></div>}

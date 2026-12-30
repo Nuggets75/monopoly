@@ -10,6 +10,7 @@ import type { Cell } from './geo.ts';
 import { Icon, light, Piece, spaceIcon } from './icons.tsx';
 import { Ask, Chips, PlaceNote, playerOf, PropRow, spaceOf, StockRow, Things, TradeNote, Waiting, WorksPlaces } from './panels.tsx';
 import { bump, look, remember, send, st, usd, use } from './store.ts';
+import { everything, Grip, isNormal, normal, onSize, resettle, size, useSize } from './size.tsx';
 import { tidy, Win } from './win.tsx';
 
 /** a decision about one space is made at that space, everything else in the window with the moves */
@@ -24,12 +25,16 @@ export function Top({ host, open, trade }: { host: boolean; open: (x: 'tools' | 
   const s = use(), v = s.s!, c = s.content!, [menu, setMenu] = useState(false), [sure, setSure] = useState(false), max = Number(c.rules.maxEvents);
   void trade;
   useEffect(() => { if (!menu) return; const f = (e: PointerEvent) => { if (!(e.target as Element).closest('.menu')) { setMenu(false); setSure(false); } }; addEventListener('pointerdown', f, true); return () => removeEventListener('pointerdown', f, true); }, [menu]);
+  // the table begins below this row, however high it is
+  useLayoutEffect(() => { const h = document.getElementById('hud')!, o = new ResizeObserver(() => { document.documentElement.style.setProperty('--head', h.offsetHeight + 'px'); if (Math.abs(h.offsetHeight + 2 - eye.head) > 1) bump(); }); resettle(); o.observe(h); return () => o.disconnect(); }, [v.players.length]);
+  const right = () => [innerWidth, 0] as [number, number];
   return <header class="hud" id="hud">
     <div class="sign"><b>INSANE</b><small>Round {v.round}</small></div>
-    <div class={'plates' + (v.players.length > 5 ? ' many' : '')} style={{ '--n': v.players.length > 8 ? Math.ceil(v.players.length / 2) : v.players.length }}>{v.players.map((p) => <Plate key={p.id} p={p} host={host} />)}</div>
+    <div class={'plates' + (v.players.length > 5 ? ' many' : '')} style={{ '--n': v.players.length > 8 ? Math.ceil(v.players.length / 2) : v.players.length }}>{v.players.map((p, i) => <Plate key={p.id} p={p} host={host} last={i === v.players.length - 1} />)}</div>
     <div class="common">
       <span class="kitty" title="The Pool"><Icon id="money" size={22} /><b>{usd(v.pool)}</b></span>
       {(max > 0 || v.events.length > 0) && <div class="nows">{v.events.map((e) => { const k = cardOf(c, e.id)?.card; return <span class="event-now" key={e.uid} tabIndex={0}><b>{k?.title}</b><span class="more"><GameCard card={k!} deck="global" /></span></span>; })}{!v.events.length && <small>No Global Event</small>}</div>}
+      <Grip part="menu" at="lb" box=".common" hold={right} />
     </div>
     <div class="menu">
       {host && <button disabled={!s.canUndo} onClick={() => send({ t: 'undo' })} title="Take back the last step of the game">Undo</button>}
@@ -40,6 +45,7 @@ export function Top({ host, open, trade }: { host: boolean; open: (x: 'tools' | 
         {host && <button onClick={() => { setMenu(false); open('tools'); }}>Table tools</button>}
         <button onClick={() => { s.pile = 'chance'; setMenu(false); bump(); }}>Discard piles</button>
         <button onClick={() => { tidy(); setMenu(false); }}>Put the windows back</button>
+        <Everything />
         <Volume />
         {sure ? <button class="bad" onClick={() => send({ t: 'leave' })}>Really leave the table?</button> : <button onClick={() => setSure(true)}>Leave the table</button>}
       </div>}
@@ -49,7 +55,17 @@ export function Top({ host, open, trade }: { host: boolean; open: (x: 'tools' | 
 import { setVolume, volume } from './sound.ts';
 function Volume() { const [n, set] = useState(volume()); return <label class="volume">Sound<input type="range" min={0} max={1} step={0.05} value={n} onInput={(e) => { set(+e.currentTarget.value); setVolume(+e.currentTarget.value); }} /></label>; }
 
-function Plate({ p, host }: { p: Player; host: boolean }) {
+/** one control for all parts at once. It counts when it is let go, otherwise it would run away from the mouse */
+function Everything() {
+  const [n, set] = useState(everything.get()), [, again] = useState(0);
+  useEffect(() => onSize(() => { set(everything.get()); again((x) => x + 1); }), []);
+  return <>
+    <label class="volume">Size<input type="range" min={0.7} max={2} step={0.05} value={n} onInput={(e) => set(+e.currentTarget.value)} onChange={(e) => everything.set(+e.currentTarget.value)} /><b>{Math.round(n * 100)}%</b></label>
+    {!isNormal() && <button onClick={() => { normal(); }}>Normal sizes</button>}
+  </>;
+}
+
+function Plate({ p, host, last }: { p: Player; host: boolean; last: boolean }) {
   const s = st, v = s.s!, w = s.wait.find((x) => x.p === p.id), seat = s.lobby?.seats.find((x) => x.id === p.id), turn = v.turn === p.id && !v.over, busy = w && !v.over && !s.busy && p.id !== s.me;
   return <div class={'plate' + (turn ? ' turn' : '') + (p.out ? ' out' : '') + (s.who === p.id ? ' shown' : '')} data-seat={p.id} style={{ '--c': p.color }}>
     <button onClick={() => { s.who = s.who === p.id ? null : p.id; bump(); }} title={p.out ? 'Bankrupt' : `${p.name}, worth ${usd(v.extra[p.id]?.worth ?? 0)}. Click to see everything`}>
@@ -61,6 +77,7 @@ function Plate({ p, host }: { p: Player; host: boolean }) {
     {busy && <span class="thinking" title={w.title}><i /><i /><i /></span>}
     {w && host && p.id !== s.me && !p.bot && seat && !seat.online && <button class="poke" onClick={() => send({ t: 'poke', id: p.id })}>Answer for them</button>}
     <div class="floats">{s.floats.filter((f) => f.p === p.id).map((f) => <span key={f.id} class={f.amount > 0 ? 'plus' : 'minus'}>{f.amount > 0 ? '+' : ''}{usd(f.amount)}<small>{f.why}</small></span>)}</div>
+    {last && <Grip part="players" at="rb" box=".plates" hold={() => { const l = [...document.querySelectorAll('.plate')].map((e) => e.getBoundingClientRect()); return [(Math.min(...l.map((r) => r.left)) + Math.max(...l.map((r) => r.right))) / 2, 0]; }} />}
   </div>;
 }
 
@@ -69,7 +86,7 @@ export function Owner({ onTrade }: { onTrade: (to?: string) => void }) {
   const s = use(), v = s.s!, p = playerOf(s.who), me = playerOf(s.me);
   if (!p) return null;
   const own = p.id === s.me;
-  return <Win id="owner" cls="owner" at={{ ax: 'l', ay: 't', x: 12, y: 84, w: 372 }} head={<><Piece token={p.token} color={p.color} size={30} /><b>{own ? 'What you own' : p.name}</b><small>worth {usd(v.extra[p.id]?.worth ?? 0)}</small>{me && !me.out && !p.out && !v.over && <button class="trade" onClick={() => onTrade(own ? undefined : p.id)}>Trade</button>}<button class="shut" aria-label="Close" onClick={() => { s.who = null; bump(); }}>x</button></>}>
+  return <Win id="owner" cls="owner" sizable={[290, 180]} at={{ ax: 'l', ay: 't', x: 12, y: 84, w: 372 }} head={<><Piece token={p.token} color={p.color} size={30} /><b>{own ? 'What you own' : p.name}</b><small>worth {usd(v.extra[p.id]?.worth ?? 0)}</small>{me && !me.out && !p.out && !v.over && <button class="trade" onClick={() => onTrade(own ? undefined : p.id)}>Trade</button>}<button class="shut" aria-label="Close" onClick={() => { s.who = null; bump(); }}>x</button></>}>
     <Things p={p} own={own} />
   </Win>;
 }
@@ -89,6 +106,7 @@ export function Chat() {
   const hot = over || typing, list = tab === 'all' ? s.feed.slice(-160) : s.feed.filter((l) => l.chat), last = s.feed.at(-1)?.n;
   useEffect(() => { setOn(true); clearTimeout(timer.current); if (secs && !hot) timer.current = setTimeout(() => setOn(false), secs * 1000) as unknown as number; return () => clearTimeout(timer.current); }, [last, secs, hot]);
   useLayoutEffect(() => { if (stick.current && lines.current) lines.current.scrollTop = 1e7; }, [last, tab, hot]);
+  useEffect(() => { const e = lines.current!, o = new ResizeObserver(() => { if (stick.current) e.scrollTop = 1e7; }); o.observe(e); return () => o.disconnect(); }, []);
   useEffect(() => {
     const f = (e: KeyboardEvent) => { if (e.key !== 'Enter' || e.ctrlKey || e.altKey || (e.target as Element).closest('input,textarea,select,button,a,.dialog')) return; e.preventDefault(); input.current?.focus(); };
     addEventListener('keydown', f);
@@ -112,7 +130,7 @@ export function Chat() {
 export function Moves() {
   const s = use(), v = s.s!, turn = playerOf(v.turn), me = playerOf(s.me), here = s.mine.filter((q) => !atSpace(q)), there = s.mine.filter(atSpace), offers = v.trades.filter((t) => t.to === s.me || t.from === s.me);
   if (v.over || !turn) return null;
-  return <Win id="do" cls={'do' + (s.mine.length ? ' yours' : '')} at={{ ax: 'r', ay: 'b', x: 12, y: 12, w: innerWidth > 1500 ? 296 : 268 }} head={<><Piece token={turn.token} color={turn.color} size={28} /><b>{turn.id === s.me ? 'Your turn' : `${turn.name}'s turn`}</b></>}>
+  return <Win id="do" cls={'do' + (s.mine.length ? ' yours' : '')} sizable={[220, 0]} at={{ ax: 'r', ay: 'b', x: 12, y: 12, w: innerWidth > 1500 ? 296 : 268 }} head={<><Piece token={turn.token} color={turn.color} size={28} /><b>{turn.id === s.me ? 'Your turn' : `${turn.name}'s turn`}</b></>}>
     {offers.map((t) => <TradeNote key={t.id} t={t} />)}
     {s.placing && !s.busy && s.can ? <div class="placenote"><PlaceNote /></div> : here.map((q) => <Ask key={q.id} q={q} hand />)}
     {there.map((q) => <button key={q.id} class="there" onClick={() => { s.look = q.space!; bump(); }}><i />{q.kind === 'bid' ? 'Bid on the board' : 'Decide on the board'}<small>{spaceOf(q.space)?.name}</small></button>)}
@@ -128,6 +146,27 @@ export const useOf = (uid: number): { q: Prompt; o: Opt } | null => { for (const
 export function Hand({ onTrade }: { onTrade: () => void }) {
   const s = use(), v = s.s!, c = s.content!, me = playerOf(s.me), box = useRef<HTMLDivElement>(null), [w, setW] = useState(900);
   useLayoutEffect(() => { if (!box.current) return; const o = new ResizeObserver(([e]) => { if (e.contentRect.width) setW(e.contentRect.width); }); o.observe(box.current); return () => o.disconnect(); }, [!!me && !me.out && !v.over]);
+  // the hand lies between the windows at the bottom. When there is too little room the chat moves up and lies above it
+  const lie = useRef<HTMLDivElement>(null), k = useSize('hand');
+  useLayoutEffect(() => {
+    const put = () => {
+      const e = lie.current, root = document.documentElement.style, W = innerWidth, k = size('hand'), band = innerHeight - 104 * k, chat = document.getElementById('win-chat')?.getBoundingClientRect(), up = parseFloat(root.getPropertyValue('--lift')) || 0, other = document.getElementById('win-do')?.getBoundingClientRect();
+      if (!e) return;
+      let l = 10, r = 10;
+      const beside = (q: DOMRect | undefined, more: number) => { if (!q || q.bottom + more <= band || q.top >= innerHeight) return false; if (q.left + q.right < W) l = Math.max(l, q.right + 14); else r = Math.max(r, W - q.left + 14); return true; };
+      beside(other, 0);
+      const [a, b] = [l, r], low = beside(chat, up), lift = low && (W - l - r) / k < 610;
+      if (lift) [l, r] = [a, b];
+      if (W - l - r < 330) { l = 10; r = 10; } // not even that fits: then they overlap
+      root.setProperty('--lift', (lift ? Math.round(112 * k) : 0) + 'px');
+      e.style.left = l + 'px'; e.style.right = r + 'px';
+    };
+    put();
+    const o = new ResizeObserver(put), off = onSize(put);
+    for (const id of ['win-chat', 'win-do']) { const e = document.getElementById(id); if (e) o.observe(e); }
+    addEventListener('resize', put);
+    return () => { o.disconnect(); off(); removeEventListener('resize', put); };
+  });
   // a space that is pointed at on the board lifts its deed
   useEffect(() => { const f = () => { for (const e of box.current?.querySelectorAll('.hot') ?? []) e.classList.remove('hot'); if (hint.id) box.current?.querySelector(`[data-deed="${CSS.escape(hint.id)}"]`)?.classList.add('hot'); }; hint.on.add(f); return () => { hint.on.delete(f); }; }, []);
   if (!me || me.out || v.over) return null;
@@ -153,15 +192,15 @@ export function Hand({ onTrade }: { onTrade: () => void }) {
     }
     if (packs.length <= room) break;
   }
-  return <div class="hand" id="hand" style={{ '--cw': cw + 'px' }}>
-    <div class="seat"><Piece token={me.token} color={me.color} size={44} /><b>{usd(me.cash)}</b><span><button onClick={() => { s.who = s.who === me.id ? null : me.id; bump(); }} title="Everything you own as a list">List</button><button onClick={onTrade}>Trade</button></span></div>
+  return <div class="hand" id="hand" ref={lie}><div class="handin" style={{ '--cw': cw + 'px', zoom: k }}>
+    <div class="seat"><Grip part="hand" at="lt" box=".seat" hold={() => [null, innerHeight]} /><Piece token={me.token} color={me.color} size={44} /><b>{usd(me.cash)}</b><span><button onClick={() => { s.who = s.who === me.id ? null : me.id; bump(); }} title="Everything you own as a list">List</button><button onClick={onTrade}>Trade</button></span></div>
     <div class="packs" ref={box}>{packs.map((p) => { const step = Math.min(22, 96 / Math.max(1, p.items.length - 1)); return <div class="pack" key={p.key} style={{ height: 66 + (p.items.length - 1) * step, '--sh': Math.min(20, step - 1.2) + 'px' }}>
       {p.note && <small class="cnt">{p.note}</small>}
       {p.items.map((i, k) => <Small key={i.key} i={i} y={k * step} z={k} w={cw} />)}
     </div>; })}
       {!all.length && <p class="empty">Your deeds and cards will lie here. Land on a free property to buy it.</p>}
     </div>
-  </div>;
+  </div></div>;
 }
 const SHORT: [RegExp, string][] = [[/ Avenue$/, ' Ave'], [/ Street$/, ' St'], [/ Boulevard$/, ' Blvd'], [/ Railroad$/, ' RR'], [/ Square$/, ' Sq'], [/ Company$/, ' Co'], [/ (Intl|International) Airport$/, ' Airport'], [/ Service Provider$/, '']];
 /** a name as large as it fits into the strip of a small card */
@@ -194,11 +233,15 @@ function hull(l: [number, number][]) {
 }
 /** a card next to a space (or above a card in the hand), tied to its space by a cone of light */
 function Pop({ id, cell, el, cls, close, children }: { id: string; cell?: Cell; /** it belongs to this card in the hand */ el?: string; cls?: string; close?: () => void; children: ComponentChildren }) {
-  const box = useRef<HTMLDivElement>(null), ray = useRef<SVGPathElement>(null), rim = useRef<SVGPathElement>(null), side = useRef(-1), shift = useRef<[number, number] | null>(null);
+  const box = useRef<HTMLDivElement>(null), ray = useRef<SVGPathElement>(null), rim = useRef<SVGPathElement>(null), side = useRef(-1), shift = useRef<[number, number] | null>(null), /** where it is while its size changes, and where it would be */ still = useRef<[number, number] | null>(null), home = useRef<[number, number]>([0, 0]);
+  const k = useSize('pop'), now = useRef(k);
+  now.current = k;
   const put = () => {
     const b = box.current;
     if (!b) return;
-    const w = b.offsetWidth, h = b.offsetHeight, W = innerWidth, H = innerHeight, top = eye.head + 6, low = H - eye.foot - 8, q = cell ? corners(cell) : null, own = el ? document.querySelector(el)?.getBoundingClientRect() : null;
+    const W = innerWidth, H = innerHeight, inner = b.firstElementChild as HTMLElement, z = Math.min(now.current, (W - 20) / 296, (H - 16) / inner.offsetHeight); // always as large as fits on the page
+    if (Math.abs(+inner.style.zoom - z) > 0.002) { (inner.style as any).zoom = z; b.style.width = 296 * z + 'px'; }
+    const w = b.offsetWidth, h = b.offsetHeight, top = eye.head + 6, low = H - eye.foot - 8, q = cell ? corners(cell) : null, own = el ? document.querySelector(el)?.getBoundingClientRect() : null;
     let x = 0, y = 0;
     const fit = (a: number, o: number): [number, number] => [Math.max(10, Math.min(W - w - 10, a)), Math.max(top, Math.min(Math.max(top, low - h), o))];
     if (own) {
@@ -214,7 +257,9 @@ function Pop({ id, cell, el, cls, close, children }: { id: string; cell?: Cell; 
       side.current = best;
       [x, y] = fit(...spots[best]);
     }
-    if (shift.current) [x, y] = [Math.max(10, Math.min(W - w - 10, x + shift.current[0])), Math.max(4, Math.min(H - 60, y + shift.current[1]))];
+    home.current = [x, y];
+    if (still.current) [x, y] = [Math.max(4, Math.min(W - w - 6, still.current[0])), Math.max(4, Math.min(H - h - 6, still.current[1]))];
+    else if (shift.current) [x, y] = [Math.max(10, Math.min(W - w - 10, x + shift.current[0])), Math.max(4, Math.min(H - 60, y + shift.current[1]))];
     b.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
     if (q && ray.current && rim.current) {
       const l = hull([...q, [x + 4, y + 4], [x + w - 4, y + 4], [x + w - 4, y + h - 4], [x + 4, y + h - 4]]);
@@ -222,15 +267,15 @@ function Pop({ id, cell, el, cls, close, children }: { id: string; cell?: Cell; 
       rim.current.setAttribute('d', 'M' + q.map((c) => c.map(Math.round).join(' ')).join('L') + 'z');
     }
   };
-  useEye(put, [cell?.key, el, id]);
+  useEye(put, [cell?.key, el, id, k]);
   useLayoutEffect(() => { const o = new ResizeObserver(put); o.observe(box.current!); return () => o.disconnect(); }, [cell?.key, el, id]);
   // it grows out of the space
   useLayoutEffect(() => {
     const b = box.current!, q = cell && !el ? corners(cell) : null;
-    side.current = -1; shift.current = null; put();
+    side.current = -1; shift.current = null; still.current = null; put();
     if (calm()) return;
-    const r = b.getBoundingClientRect(), own = el ? document.querySelector(el)?.getBoundingClientRect() : null, cx = q ? (q[0][0] + q[2][0]) / 2 : own ? (own.left + own.right) / 2 : 0, cy = q ? (q[0][1] + q[2][1]) / 2 : own ? own.top + 30 : 0;
-    if (cx) (b.firstElementChild as HTMLElement).animate([{ transform: `translate(${cx - r.left - r.width / 2}px, ${cy - r.top - r.height / 2}px) scale(.16)`, opacity: 0.2 }, { transform: 'none', opacity: 1 }], { duration: 300, easing: 'cubic-bezier(.2,.8,.3,1)' });
+    const zoom = +(b.firstElementChild as HTMLElement).style.zoom || 1, r = b.getBoundingClientRect(), own = el ? document.querySelector(el)?.getBoundingClientRect() : null, cx = q ? (q[0][0] + q[2][0]) / 2 : own ? (own.left + own.right) / 2 : 0, cy = q ? (q[0][1] + q[2][1]) / 2 : own ? own.top + 30 : 0;
+    if (cx) (b.firstElementChild as HTMLElement).animate([{ transform: `translate(${(cx - r.left - r.width / 2) / zoom}px, ${(cy - r.top - r.height / 2) / zoom}px) scale(.16)`, opacity: 0.2 }, { transform: 'none', opacity: 1 }], { duration: 300, easing: 'cubic-bezier(.2,.8,.3,1)' });
   }, [id]);
   const drag = (e: PointerEvent) => {
     if (e.button || (e.target as Element).closest('button,input,a')) return;
@@ -240,7 +285,9 @@ function Pop({ id, cell, el, cls, close, children }: { id: string; cell?: Cell; 
     h.addEventListener('pointermove', m); h.addEventListener('pointerup', u);
   };
   return <><svg class="ray" aria-hidden="true"><path ref={ray} /><path ref={rim} class="rim" /></svg>
-    <div class={'pop ' + (cls ?? '')} ref={box}><div class="popped" onPointerDown={drag}>{close && <button class="shut" aria-label="Close" onClick={close}>x</button>}{children}</div></div></>;
+    <div class={'pop ' + (cls ?? '')} ref={box}><div class="popped" onPointerDown={drag}>{close && <button class="shut" aria-label="Close" onClick={close}>x</button>}{children}
+      <Grip part="pop" at="rb" box=".pop" hold={(r) => [r.left, r.top]} start={() => { const r = box.current!.getBoundingClientRect(); still.current = [r.left, r.top]; }} end={() => { const r = box.current!.getBoundingClientRect(); shift.current = [r.left - home.current[0], r.top - home.current[1]]; still.current = null; }} />
+    </div></div></>;
 }
 export function Pops() {
   const s = use(), v = s.s!, c = s.content!, me = playerOf(s.me), q = s.mine.find(atSpace), out: ComponentChildren[] = [];

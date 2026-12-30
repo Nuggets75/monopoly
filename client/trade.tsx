@@ -1,3 +1,5 @@
+import { press } from './press.ts';
+import { Grip } from './size.tsx';
 import { useState } from 'preact/hooks';
 import type { Held, Offer, Player } from '../shared/types.ts';
 import { DECK_LABEL } from '../shared/schema.ts';
@@ -37,7 +39,7 @@ export function TradeDialog({ to, close }: { to?: string; close: () => void }) {
   const [who, setWho] = useState(to ?? others[0]?.id), [give, setGive] = useState(none), [get, setGet] = useState(none), [note, setNote] = useState('');
   const o = playerOf(who);
   if (!o || !me) return null;
-  return <div class="veil" onClick={(e) => { if (e.target === e.currentTarget) close(); }}><div class="dialog trade" role="dialog" aria-label="Trade">
+  return <div class="veil" onClick={(e) => { if (e.target === e.currentTarget && !press.drag) close(); }}><div class="dialog trade" role="dialog" aria-label="Trade"><Grip part="dialog" at="rb" box=".dialog" hold={(r) => [(r.left + r.right) / 2, (r.top + r.bottom) / 2]} />
     <header><h2>Trade with</h2>{others.map((p) => <button class={'chip' + (p.id === who ? ' on' : '')} onClick={() => { setWho(p.id); setGet(none()); }}><Piece token={p.token} color={p.color} size={24} />{p.name}</button>)}<button class="x" aria-label="Close" onClick={close}>x</button></header>
     <div class="sides"><Side p={me} o={give} set={setGive} head="You give" /><Side p={o} o={get} set={setGet} head={`${o.name} gives`} /></div>
     <footer><input value={note} maxLength={200} placeholder="Add a note (optional)" onInput={(e) => setNote(e.currentTarget.value)} /><button class="opt go" onClick={() => { send({ t: 'act', a: { a: 'offer', to: who, give, get, note } }); close(); }}>Send offer</button></footer>

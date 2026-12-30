@@ -4,6 +4,7 @@ import type { S2C } from '../shared/protocol.ts';
 import type { Line } from '../shared/ink.ts';
 import { unproject, type Cam } from './cam.ts';
 import type { Geo } from './geo.ts';
+import { Grip } from './size.tsx';
 import { bump, quick, remember, send, st } from './store.ts';
 
 /** pen and eraser: how thick they are, in the measure of the table */
@@ -127,7 +128,7 @@ export function usePen(geo: Geo, view: () => { cam: Cam; w: number; h: number; b
 const Pencil = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.2 19.8l1.2-4.9L16.6 3.7a1.6 1.6 0 0 1 2.3 0l1.4 1.4a1.6 1.6 0 0 1 0 2.3L9.1 18.6z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" /><path d="M14.4 5.9l3.7 3.7" stroke="currentColor" stroke-width="1.7" /><path d="M4.2 19.8l.8-3.2 2.4 2.4z" fill="currentColor" /></svg>;
 const Rubber = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.3 19.6l-4.6-4.6a1.6 1.6 0 0 1 0-2.3l8.8-8.8a1.6 1.6 0 0 1 2.3 0l5.4 5.4a1.6 1.6 0 0 1 0 2.3l-8 8z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" /><path d="M7.9 8.5l7.7 7.7-3.4 3.4H8.3l-4.6-4.6a1.6 1.6 0 0 1 0-2.3z" fill="currentColor" /><path d="M8.3 20h12" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" /></svg>;
 /** pen and eraser at the edge of the table */
-export function Pens({ host, row }: { host: boolean; row?: boolean }) {
+export function Pens({ host, row, grip }: { host: boolean; row?: boolean; grip?: boolean }) {
   const [sure, setSure] = useState(''), set = (n: number) => { ink.size = n; remember.set('pen', String(n)); tell(); bump(); };
   const wipe = (all: boolean) => { const k = all ? 'all' : 'mine'; if (sure !== k) { setSure(k); return; } send({ t: 'wipe', all }); setSure(''); };
   useEffect(() => { if (!sure) return; const t = setTimeout(() => setSure(''), 3500); return () => clearTimeout(t); }, [sure]);
@@ -136,7 +137,7 @@ export function Pens({ host, row }: { host: boolean; row?: boolean }) {
     addEventListener('keydown', f);
     return () => { removeEventListener('keydown', f); ink.tool = ''; ink.at = null; };
   }, []);
-  return <div class={'pens overlay' + (row ? ' row' : '')} style={{ '--c': color() }}>
+  return <div class={'penpos overlay' + (row ? ' row' : '')}><div class={'pens overlay' + (row ? ' row' : '')} style={{ '--c': color() }}>
     <button class={'pen' + (ink.tool === 'pen' ? ' on' : '')} aria-pressed={ink.tool === 'pen'} aria-label="Draw" title="Draw on the table around the boards (D). The right mouse button still moves the table" onClick={() => take('pen')}><Pencil /></button>
     <button class={ink.tool === 'rub' ? 'on' : ''} aria-pressed={ink.tool === 'rub'} aria-label="Eraser" title="Eraser, for every color (E)" onClick={() => take('rub')}><Rubber /></button>
     {ink.tool && <>
@@ -144,5 +145,5 @@ export function Pens({ host, row }: { host: boolean; row?: boolean }) {
       <button class="wipe" title="Remove everything you have drawn" onClick={() => wipe(false)}>{sure === 'mine' ? 'Sure?' : 'Clear mine'}</button>
       {host && <button class="wipe" title="Remove all drawings of everybody" onClick={() => wipe(true)}>{sure === 'all' ? 'Sure?' : 'Clear all'}</button>}
     </>}
-  </div>;
+  </div>{grip && <Grip part="pens" at="rb" box=".penpos" hold={(r) => [r.left, r.top]} />}</div>;
 }

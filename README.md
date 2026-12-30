@@ -29,6 +29,9 @@ Behind a reverse proxy, WebSockets have to be passed on for `/ws`. It should als
 - The window with your moves and the chat can be dragged anywhere and stay there; a double-click on the head puts them
   back. The chat fades when nothing happens, Enter opens it.
 - Point at any space to see it large and upright, with what happens there. A click or double click opens its card.
+- Every part of the page can be made larger or smaller: drag its corner. The edges of a window give it more room instead.
+  A double click on the corner makes it normal again. Menu has one size for everything. On large screens all parts are
+  larger from the start. Every browser remembers its own sizes.
 - An open card goes away with a click anywhere, or with Escape.
 - Everybody can draw on the table around the boards in the color of their piece (D) and wipe away lines of any color (E).
   Drawings are kept with the game. The host can clear all of them.

@@ -1,3 +1,5 @@
+import { press } from './press.ts';
+import { Grip } from './size.tsx';
 import { useState } from 'preact/hooks';
 import type { DeckId } from '../shared/types.ts';
 import { DECK_LABEL } from '../shared/schema.ts';
@@ -16,7 +18,7 @@ export function Tools({ close }: { close: () => void }) {
   const cards = c.decks[deck].filter((k) => k.n > 0 && k.title.toLowerCase().includes(f.toLowerCase())).slice(0, 60);
   const ask = (k: string, label: string, go: () => void) => (sure === k ? <button class="bad" onClick={() => { go(); setSure(''); }}>Really {label.toLowerCase()}?</button> : <button onClick={() => setSure(k)}>{label}</button>);
   const onBoard = (go: (id: string) => void) => { s.pickSpace = (id) => { go(id); }; close(); bump(); };
-  return <div class="veil" onClick={(e) => { if (e.target === e.currentTarget) close(); }}><div class="dialog tools" role="dialog" aria-label="Table tools">
+  return <div class="veil" onClick={(e) => { if (e.target === e.currentTarget && !press.drag) close(); }}><div class="dialog tools" role="dialog" aria-label="Table tools"><Grip part="dialog" at="rb" box=".dialog" hold={(r) => [(r.left + r.right) / 2, (r.top + r.bottom) / 2]} />
     <header><h2>Table tools</h2><p class="hint">For putting things right by hand. Everybody sees what you change.</p><button class="x" aria-label="Close" onClick={close}>x</button></header>
     <div class="scroll">
       <div class="row wrap">{v.players.map((x) => <button class={'chip' + (x.id === p?.id ? ' on' : '')} onClick={() => setWho(x.id)}><Piece token={x.token} color={x.color} size={24} />{x.name}</button>)}</div>
@@ -42,7 +44,7 @@ export function Tools({ close }: { close: () => void }) {
 
 export function RulesDialog({ close }: { close: () => void }) {
   const s = use(), [tab, setTab] = useState<'rules' | 'cards'>('rules'), c = s.content!;
-  return <div class="veil" onClick={(e) => { if (e.target === e.currentTarget) close(); }}><div class="dialog rules" role="dialog" aria-label="Rules and cards">
+  return <div class="veil" onClick={(e) => { if (e.target === e.currentTarget && !press.drag) close(); }}><div class="dialog rules" role="dialog" aria-label="Rules and cards"><Grip part="dialog" at="rb" box=".dialog" hold={(r) => [(r.left + r.right) / 2, (r.top + r.bottom) / 2]} />
     <header><h2>Rules and cards</h2><nav class="tabs"><button class={tab === 'rules' ? 'on' : ''} onClick={() => setTab('rules')}>Rules of this game</button><button class={tab === 'cards' ? 'on' : ''} onClick={() => setTab('cards')}>All cards</button></nav><button class="x" aria-label="Close" onClick={close}>x</button></header>
     <div class="scroll">{tab === 'rules' ? <><RuleForm rules={c.rules} base={c.rules} /><p class="hint credits">Many of the symbols are by Lorc, Delapouite and others from <a href="https://game-icons.net" target="_blank" rel="noreferrer">game-icons.net</a> (<a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noreferrer">CC BY 3.0</a>, changed), others from Openclipart.</p></> : <CardSwitches content={c} off={[]} />}</div>
   </div></div>;
@@ -52,7 +54,7 @@ export function RulesDialog({ close }: { close: () => void }) {
 export function PilesDialog({ deck, host }: { deck: DeckId; host: boolean }) {
   const s = use(), v = s.s!, c = s.content!, k = v.piles[deck], back = !USED.includes(deck) && deck !== 'global', close = () => { s.pile = null; bump(); };
   const l = [...(k?.out ?? [])].reverse();
-  return <div class="veil" onClick={(e) => { if (e.target === e.currentTarget) close(); }}><div class="dialog piles" role="dialog" aria-label="Discard piles">
+  return <div class="veil" onClick={(e) => { if (e.target === e.currentTarget && !press.drag) close(); }}><div class="dialog piles" role="dialog" aria-label="Discard piles"><Grip part="dialog" at="rb" box=".dialog" hold={(r) => [(r.left + r.right) / 2, (r.top + r.bottom) / 2]} />
     <header><h2>Discard piles</h2><button class="x" aria-label="Close" onClick={close}>x</button></header>
     <nav class="decks">{([...USED, 'global', 'works', 'emp'] as DeckId[]).filter((d) => v.piles[d]).map((d) => <button class={d === deck ? 'on' : ''} style={{ '--c': BACK[d].color }} onClick={() => { s.pile = d; bump(); }}><b>{BACK[d].label}</b><small>{v.piles[d].out.length} used, {v.piles[d].draw} left</small></button>)}</nav>
     <p class="hint">{back ? `Used ${BACK[deck].label} cards go straight back into the deck.` : 'When the deck is empty, its used cards are shuffled and become the new deck.'}{host && l.length > 0 && <button onClick={() => T({ tool: 'refill', deck })}>Shuffle them in now</button>}</p>
@@ -63,7 +65,7 @@ export function PilesDialog({ deck, host }: { deck: DeckId; host: boolean }) {
 export function GameOver() {
   const s = use(), v = s.s!, [hide, setHide] = useState(false), l = [...v.players].sort((a, b) => Number(b.id === v.over!.winner) - Number(a.id === v.over!.winner) || Number(!!a.out) - Number(!!b.out) || (v.extra[b.id]?.worth ?? 0) - (v.extra[a.id]?.worth ?? 0)), w = l[0];
   if (hide) return null;
-  return <div class="veil"><div class="dialog over" role="dialog" aria-label="Game over">
+  return <div class="veil"><div class="dialog over" role="dialog" aria-label="Game over"><Grip part="dialog" at="rb" box=".dialog" hold={(r) => [(r.left + r.right) / 2, (r.top + r.bottom) / 2]} />
     <Piece token={w.token} color={w.color} size={110} />
     <h2>{v.over!.winner ? `${w.name} wins` : 'Game over'}</h2><p>{v.over!.why}, after {v.round} rounds</p>
     <table><thead><tr><th>Player</th><th>Net worth</th><th>Rent collected</th><th>Rent paid</th><th>In jail</th></tr></thead><tbody>{l.map((p) => <tr class={p.out ? 'out' : ''}><td><Piece token={p.token} color={p.color} size={24} /> {p.name}</td><td>{p.out ? 'bankrupt' : usd(v.extra[p.id]?.worth ?? 0)}</td><td>{usd(p.stats.rentGot)}</td><td>{usd(p.stats.rentPaid)}</td><td>{p.stats.jail}x</td></tr>)}</tbody></table>

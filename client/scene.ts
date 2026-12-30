@@ -113,7 +113,7 @@ export function turntable(canvas: HTMLCanvasElement): { set: (id: string, color:
   canvas.addEventListener('pointerup', () => { drag = null; });
   const frame = (t: number) => {
     if (!on) return;
-    const w = Math.round(canvas.clientWidth * Math.min(2, devicePixelRatio)), dt = Math.min(0.05, (t - last) / 1000);
+    const w = Math.round(canvas.getBoundingClientRect().width * Math.min(2, devicePixelRatio)), dt = Math.min(0.05, (t - last) / 1000);
     last = t;
     if (w && canvas.width !== w) r.setSize(w, w, false);
     if (drag === null && !calm) a += 0.45 * dt;
